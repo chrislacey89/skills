@@ -475,7 +475,7 @@ Consult `review-checklist.md` for the review dimensions and their violation patt
     git show --remerge-diff --no-ext-diff --format='%h %s (what was resolved by hand)' "$C"
   done
   ```
-  On a delta re-run each reviewer is also briefed with the findings the post-stamp commits claim to close and any breaker verdicts, and reads the tree around the delta as the checklist's context contract allows — the delta is the subject, not the reading limit.
+  On a delta re-run each reviewer is also briefed with the findings the post-stamp commits claim to close, any breaker verdicts and any `unclassified` failure lines they carry, and reads the tree around the delta as the checklist's context contract allows — the delta is the subject, not the reading limit.
 - **Reviewer-mode** — the `gh pr diff <pr-number>` output.
 - **Loop-mode** — the local `git diff "$BASE_REF...HEAD"` — the whole branch on every invocation; loop-mode does not take the delta scope. Loop-mode makes no commits, so on a later invocation the diff has moved only if the *operator* pushed fixes; the ledger, not a narrowed diff, is what stops the pass re-reporting settled findings.
 

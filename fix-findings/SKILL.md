@@ -796,7 +796,8 @@ after-state on a prose-claim finding, the stat output on a `blocked: needs decis
 the breaker's verdict **and the SHA it
 archived** (or, when no breaker was spawned, `not-applicable (no executable
 reader)` and the paths where Step 1's breaker rule gives that line, else
-`none` and why), and the command
+`none` and why), the breaker's `unclassified` line (the failing test, its
+command and exit status) when it reported one, and the command
 behind each. No conclusions the human cannot re-run.
 
 ```
@@ -810,6 +811,7 @@ Finding 3 — fixed at a1b2c3d
   breaker: survived, against a1b2c3d — `pnpm run test -- guards.test.ts` → 0 with
            OVER_FETCH_MULTIPLIER left at 4 and the use site edited to `topK * 137`
            (control went red first: same file, deleted assertion → exit 1)
+  unclassified: `pnpm run test -- guards.test.ts` → 1, in `cache.test.ts`, still failing with the breaker's edit undone
 
 Finding 4 — fixed at d4e5f6a, deleted
   fixer:   `pnpm run test` → 0
