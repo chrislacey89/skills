@@ -625,10 +625,10 @@ not `git status`, not the working files, not `HEAD`. "Only for orientation" is
 not an exception: orientation taken off `HEAD` names whichever commit is
 current when it is taken, which is not this breaker's subject.
 
-What it may read is what cannot move: the extracted copy, and the commit
-`$FIX_SHA` names. A commit that already exists cannot be perturbed by anything
-else running, so the `git archive "$FIX_SHA"` extraction below is not a
-violation of this — and a breaker that needs to see what the fix changed runs
+What it may read is what cannot move: the extracted copy, the commit
+`$FIX_SHA` names, and its parent `$FIX_SHA^`, which cannot move either. A
+commit that already exists cannot be perturbed by anything else running, so
+the `git archive "$FIX_SHA"` extraction below is not a violation of this — and a breaker that needs to see what the fix changed runs
 `git show "$FIX_SHA"` from the original repo, since the extracted copy has no
 `.git`, rather than inferring the diff from the working files, which move.
 Nor does it infer the diff from the fixer's report, on a different axis: that
@@ -755,10 +755,16 @@ named check, the breaker's own edit is the likeliest cause, because the command
 only ever runs with the control or the mutation applied. Undo the edit, re-run
 that file at most once, and go no further. If it passes with the edit undone, the
 failure was the breaker's own doing: say so and report nothing against the fix.
-Only a failure that persists with the edit undone is reported beside the verdict
-as `unclassified`, with its command and exit status. It may be a flake or a
-regression the fix caused; the human decides which, and the `/pre-merge` re-run
-reads it as evidence.
+A failure that persists with the edit undone has a third possible cause: the
+copy itself. A `git archive` copy has no `.git` and none of the ignored files,
+so a suite that reads git fails there with or without any edit. Tell it apart by
+running the same command on an archive of `$FIX_SHA^`. If it fails there too,
+the fix did not cause it: report it as a copy limit, with its command and exit
+status, and nothing against the fix. Only a failure that persists with the edit
+undone and does not reproduce on the parent's archive is reported beside the
+verdict as `unclassified`, with its command and exit status. It may be a flake
+or a regression the fix caused; the human decides which, and the `/pre-merge`
+re-run reads it as evidence.
 
 **The verdict is advisory.** `survived` is reported to the human as a line item
 and to the `/pre-merge` re-run as evidence. It is never auto-re-fixed (that is
