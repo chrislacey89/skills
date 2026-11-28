@@ -651,7 +651,8 @@ source, on the same footing Step 1 gives the fixer for the slice or PRD issue.
 
 **What the breaker is handed.** The controller pastes the `"$SC" profile` output
 from Step 0 into the brief, verbatim, and the breaker takes its test command
-and hazards from that text. The breaker never runs `sidecar.sh`: the verb resolves
+(narrowed to the named check's file, never the profile's full suite) and
+hazards from that text. The breaker never runs `sidecar.sh`: the verb resolves
 the base ref, which can move, and a breaker reads only what cannot.
 
 **Where the copy lives: `git archive`, not a second worktree — and it archives
