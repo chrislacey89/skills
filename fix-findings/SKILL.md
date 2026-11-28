@@ -750,10 +750,14 @@ Read it there; it is not restated here.
 **The command that holds the named check is the only one the breaker runs.**
 The control and the mutation both run it, and nothing wider: no full suite, no
 other test files. When that command reports a failure in a test other than the
-named check, report it beside the verdict as `unclassified`, with its command
-and exit status, re-run that file at most once to see whether it fails again,
-and go no further. It may be a flake or a regression the fix caused; the human
-decides which, and the `/pre-merge` re-run reads it as evidence.
+named check, the breaker's own edit is the likeliest cause, because the command
+only ever runs with the control or the mutation applied. Undo the edit, re-run
+that file at most once, and go no further. If it passes with the edit undone, the
+failure was the breaker's own doing: say so and report nothing against the fix.
+Only a failure that persists with the edit undone is reported beside the verdict
+as `unclassified`, with its command and exit status. It may be a flake or a
+regression the fix caused; the human decides which, and the `/pre-merge` re-run
+reads it as evidence.
 
 **The verdict is advisory.** `survived` is reported to the human as a line item
 and to the `/pre-merge` re-run as evidence. It is never auto-re-fixed (that is
