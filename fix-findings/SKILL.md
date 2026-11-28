@@ -747,6 +747,14 @@ or prose change, and why a green result is not self-validating are stated once i
 [references/mutation-at-consumption.md](references/mutation-at-consumption.md).
 Read it there; it is not restated here.
 
+**The command that holds the named check is the only one the breaker runs.**
+The control and the mutation both run it, and nothing wider: no full suite, no
+other test files. When that command reports a failure in a test other than the
+named check, report it beside the verdict as `unclassified`, with its command
+and exit status, re-run that file at most once to see whether it fails again,
+and go no further. It may be a flake or a regression the fix caused; the human
+decides which, and the `/pre-merge` re-run reads it as evidence.
+
 **The verdict is advisory.** `survived` is reported to the human as a line item
 and to the `/pre-merge` re-run as evidence. It is never auto-re-fixed (that is
 the re-fix loop chrislacey89/skills#253 recorded), and it never earns or withholds a stamp — a
