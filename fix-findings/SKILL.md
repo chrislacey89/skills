@@ -625,10 +625,10 @@ not `git status`, not the working files, not `HEAD`. "Only for orientation" is
 not an exception: orientation taken off `HEAD` names whichever commit is
 current when it is taken, which is not this breaker's subject.
 
-What it may read is what cannot move: the extracted copy, and the commit
-`$FIX_SHA` names. A commit that already exists cannot be perturbed by anything
-else running, so the `git archive "$FIX_SHA"` extraction below is not a
-violation of this — and a breaker that needs to see what the fix changed runs
+What it may read is what cannot move: the extracted copy, the commit
+`$FIX_SHA` names, and its parent `$FIX_SHA^`, which cannot move either. A
+commit that already exists cannot be perturbed by anything else running, so
+the `git archive "$FIX_SHA"` extraction below is not a violation of this — and a breaker that needs to see what the fix changed runs
 `git show "$FIX_SHA"` from the original repo, since the extracted copy has no
 `.git`, rather than inferring the diff from the working files, which move.
 Nor does it infer the diff from the fixer's report, on a different axis: that
@@ -651,7 +651,8 @@ source, on the same footing Step 1 gives the fixer for the slice or PRD issue.
 
 **What the breaker is handed.** The controller pastes the `"$SC" profile` output
 from Step 0 into the brief, verbatim, and the breaker takes its test command
-and hazards from that text. The breaker never runs `sidecar.sh`: the verb resolves
+(narrowed to the named check's file, never the profile's full suite) and
+hazards from that text. The breaker never runs `sidecar.sh`: the verb resolves
 the base ref, which can move, and a breaker reads only what cannot.
 
 **Where the copy lives: `git archive`, not a second worktree — and it archives
@@ -747,6 +748,24 @@ or prose change, and why a green result is not self-validating are stated once i
 [references/mutation-at-consumption.md](references/mutation-at-consumption.md).
 Read it there; it is not restated here.
 
+**The command that holds the named check is the only one the breaker runs.**
+The control and the mutation both run it, and nothing wider: no full suite, no
+other test files. When that command reports a failure in a test other than the
+named check, the breaker's own edit is the likeliest cause, because the command
+only ever runs with the control or the mutation applied. Undo the edit, re-run
+that file at most once, and go no further. If it passes with the edit undone, the
+failure was the breaker's own doing: say so and report nothing against the fix.
+A failure that persists with the edit undone has a third possible cause: the
+copy itself. A `git archive` copy has no `.git` and none of the ignored files,
+so a suite that reads git fails there with or without any edit. Tell it apart by
+running the same command on an archive of `$FIX_SHA^`. If it fails there too,
+the fix did not cause it: report it as a copy limit, with its command and exit
+status, and nothing against the fix. Only a failure that persists with the edit
+undone and does not reproduce on the parent's archive is reported beside the
+verdict as `unclassified`, with its command and exit status. It may be a flake
+or a regression the fix caused; the human decides which, and the `/pre-merge`
+re-run reads it as evidence.
+
 **The verdict is advisory.** `survived` is reported to the human as a line item
 and to the `/pre-merge` re-run as evidence. It is never auto-re-fixed (that is
 the re-fix loop chrislacey89/skills#253 recorded), and it never earns or withholds a stamp — a
@@ -784,7 +803,8 @@ after-state on a prose-claim finding, the stat output on a `blocked: needs decis
 the breaker's verdict **and the SHA it
 archived** (or, when no breaker was spawned, `not-applicable (no executable
 reader)` and the paths where Step 1's breaker rule gives that line, else
-`none` and why), and the command
+`none` and why), the breaker's `unclassified` line (the failing test, its
+command and exit status) when it reported one, and the command
 behind each. No conclusions the human cannot re-run.
 
 ```
@@ -798,6 +818,7 @@ Finding 3 — fixed at a1b2c3d
   breaker: survived, against a1b2c3d — `pnpm run test -- guards.test.ts` → 0 with
            OVER_FETCH_MULTIPLIER left at 4 and the use site edited to `topK * 137`
            (control went red first: same file, deleted assertion → exit 1)
+  unclassified: `pnpm run test -- guards.test.ts` → 1, in `cache.test.ts`, still failing with the breaker's edit undone
 
 Finding 4 — fixed at d4e5f6a, deleted
   fixer:   `pnpm run test` → 0
