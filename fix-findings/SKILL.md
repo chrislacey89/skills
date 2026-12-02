@@ -1184,7 +1184,8 @@ Nothing needs a decision when every finding's outcome in Step 3's outcome
 table is `fixed`, `fixed, widened by human`, or `refuted`, and at least one is
 not `refuted`; item 5's full run after the last fixer exited 0; no breaker
 verdict is `survived` or `not-run`; and none of the run-specific follow-ups
-below applies. When that full run did not exit 0, ask the menu. In every other
+below applies. When that full run did not exit 0, ask the menu. When the runner
+printed a count of tests or suites and it is zero, ask the menu. In every other
 case, ask the menu as follows.
 
 **Below two rounds**, recommended option first: **→ Re-run `/pre-merge`

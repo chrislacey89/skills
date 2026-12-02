@@ -750,6 +750,10 @@ footprint_case() {
 for sh in "${shells[@]}"; do
     footprint_case "$sh" "$INSIDE_LINE" "a fix to the one named file is inside" "src/guard.ts" src/guard.ts
     footprint_case "$sh" "$INSIDE_LINE" "a test file added for the fix is inside" "src/guard.ts" src/guard.ts tests/regression.test.ts
+    # tests/regression.test.ts matches both of TEST_FILE's readings, so each
+    # reading gets a new file that only it admits.
+    footprint_case "$sh" "$INSIDE_LINE" "a new plain-named file under a test directory is inside" "src/guard.ts" src/guard.ts tests/helpers/factory.ts
+    footprint_case "$sh" "$INSIDE_LINE" "a new test-named file outside any test directory is inside" "src/guard.ts" src/guard.ts src/regression.spec.ts
     footprint_case "$sh" "$INSIDE_LINE" "two named paths, one with a space and one not ASCII, are inside" $'src/two words.ts\nsrc/café.ts' "src/two words.ts" "src/café.ts"
     footprint_case "$sh" "$INSIDE_LINE" "deleting a named path is inside" "src/other.ts" -src/other.ts
     footprint_case "$sh" "$BLOCKED_LINE" "a second path the finding did not name is outside" "src/guard.ts" src/guard.ts src/other.ts

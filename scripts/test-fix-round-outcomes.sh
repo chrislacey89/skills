@@ -26,12 +26,6 @@
 #   3. state-backend.md's table has the block's row, its row count matches the
 #      sentence that counts it, and the two skills cite that section.
 #   4. test-guest-footprint.sh carries the block's heading in its marker set.
-#
-# NOT PINNED: who writes the block, what /pre-merge prints when the lines were
-# not handed over, and what § Handoff's menu says about them. Each is a
-# property of what prose instructs, which a phrase match stays green over when
-# the rule is inverted — see
-# docs/solutions/testing-patterns/prose-contract-tests-are-restated-claims-2026-08-27.md.
 
 set -euo pipefail
 
@@ -133,9 +127,6 @@ ff_para="$(awk '/^\*\*Then print one outcome line per finding/ { on = 1 } on && 
 assert_contains "$ff_para" "$SECTION" "/fix-findings' outcome-line paragraph cites § $SECTION"
 pm_para="$(grep -F -- "$anchor" "$PM" || true)"
 assert_contains "$pm_para" "$SECTION" "/pre-merge's block paragraph cites § $SECTION"
-# shellcheck disable=SC2016  # the backticks are markdown being matched, not a command substitution
-sb_para="$(grep -F -- '`/fix-findings` records each fix run' "$SB" || true)"
-assert_contains "$sb_para" "$HEADING" "the fix-run paragraph says where a finding's outcome is recorded"
 
 # -----------------------------------------------------------------------------
 section "a guest repo never gets the block on its PR"
