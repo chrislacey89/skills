@@ -118,9 +118,6 @@ jobs:
       - name: Run fix-round outcomes contract suite
         run: bash scripts/test-fix-round-outcomes.sh
 
-      - name: Run fix-loop stop contract suite
-        run: bash scripts/test-fix-loop-stop.sh
-
       - name: Run bare pack-reference suite
         run: bash scripts/test-bare-pack-refs.sh
 
@@ -338,6 +335,10 @@ jobs:
       # #823: a dependency tree linked into a throwaway copy can send its loader back to the original checkout's source. Runs the doc's source-location check against linked and installed fixture trees under bash and zsh.
       - name: Run copy dependencies suite
         run: bash scripts/test-copy-dependencies.sh
+
+      # The unattended rounds' cap: runs /fix-findings' round-count block under bash and zsh against a fixture branch, so it sits after the zsh install.
+      - name: Run fix-loop stop contract suite
+        run: bash scripts/test-fix-loop-stop.sh
 
       # #586: /walk-commits given a work item walks that slice's range from
       # sidecar.sh range; run on a two-slice branch under bash and zsh.
