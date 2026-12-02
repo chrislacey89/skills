@@ -46,7 +46,8 @@ which invokes it with those thread numbers; or the human types
 `/fix-findings <numbers>` directly after reading a review. It is model-invocable so the menu choice can actually run it —
 the cost is its `description` in every session's context window (`CLAUDE.md`
 § *Invocation mechanics*). What gates it is the input, not the flag: never
-invoke it without finding numbers a human named in this session. A model that
+invoke it without finding numbers a human named in this session (or the word
+`all`, which § Inputs defines). A model that
 picks the numbers itself has selected findings, which is the first thing this
 skill is not.
 
@@ -77,7 +78,11 @@ human to dispose of findings, so there is no valid input.
 
 - **The finding numbers** the human named — typed as `/fix-findings 1 3 4`,
   given in answer to `/pre-merge`'s follow-up question after the menu choice, or
-  typed as a **fix** disposition in `/respond-to-review`.
+  typed as a **fix** disposition in `/respond-to-review`. After the findings are
+  printed, the human may type the word `all` instead, as `/fix-findings all` or
+  through "Other" in `/pre-merge`'s follow-up. It names every open finding:
+  exactly the set that follow-up lists as options, and nothing else. This skill
+  never offers it or proposes a set; the word is the human's.
 - **The findings themselves.** In author-mode they are terminal output from the
   `/pre-merge` run still in this session. If that session is gone, read the
   `## Review Disposition Ledger` loop-mode wrote for exactly this case, where
@@ -448,8 +453,8 @@ does not demote it. A fixup-target block that printed `fixup target aborted:`
 is `blocked` too, with no commit: relay that line, and do not fall back to an
 ordinary commit, because the block could not say whether one is right.
 A `fixed` under item 4's prose-claim case also names the after-state of the
-site the finding anchored on. The table's last row is the one that can end any
-`fixed`, prose or not:
+site the finding anchored on. The table's last two rows are the ones that can
+end any `fixed`, prose or not:
 
 | After-state | Named by | What the anchored site holds at the fix commit |
 |---|---|---|
@@ -459,6 +464,7 @@ site the finding anchored on. The table's last row is the one that can end any
 | `rejected: carries an instruction` | the controller | a deletion or pointer whose removed words include a code span, or a pointer to its own item |
 | `rejected: reworded` | the controller | anything else |
 | `blocked: needs decision` | the controller | whatever it holds, the commit reached outside the finding (the footprint check below) |
+| `widened by human: <outside paths>` | the controller | the blocked fix, re-applied on the human's yes; the paths are the ones the footprint check printed |
 
 **Compare the fix's footprint with the finding's before any breaker runs.** Do
 it first, on every `fixed`, while the fix commit is still `HEAD`. Give the
@@ -474,16 +480,23 @@ FULL=$(git rev-parse --verify -q "$FIX_SHA^{commit}") || fp_abort "$FIX_SHA is n
 [ "$FULL" = "$(git rev-parse HEAD)" ] || fp_abort "$FIX_SHA is not HEAD"
 CHANGES=$(git -c core.quotePath=false show --format= --no-renames --name-status HEAD) && [ -n "$CHANGES" ] \
   || fp_abort "cannot read the paths $FIX_SHA changed"
+NUMSTAT=$(git -c core.quotePath=false show --format= --no-renames --numstat HEAD) \
+  || fp_abort "cannot read the lines $FIX_SHA removed"
 MANIFEST='(^|/)(package\.json|composer\.json|Cargo\.toml|go\.mod|Gemfile|pyproject\.toml|requirements[^/]*\.txt|pom\.xml|build\.gradle(\.kts)?|Package\.swift)$'
 LOCKFILE='\.lock(b|file)?$|(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum)$'
 SCHEMA='(^|/)(migrations?|migrate)/|(^|/)(schema|structure)\.[^./]+$|\.(prisma|schema\.json)$'
-TEST_FILE='(^|/)(tests?|specs?|__tests__)/|(^|/)test[-_][^/]*$|[._-](test|spec)\.[^/]+$|[a-z]Test\.[A-Za-z]+$'
+TEST_NAME='(^|/)test[-_][^/]*$|[._-](test|spec)\.[^/]+$|[a-z]Test\.[A-Za-z]+$'
+TEST_FILE="(^|/)(tests?|specs?|__tests__)/|$TEST_NAME"
 OUTSIDE=$(printf '%s\n' "$CHANGES" | while IFS="$(printf '\t')" read -r KIND CHANGED; do
   if printf '%s\n' "$CHANGED" | grep -qE "$MANIFEST|$LOCKFILE"; then echo "  dependency manifest or lockfile: $CHANGED"
   elif printf '%s\n' "$CHANGED" | grep -qE "$SCHEMA"; then echo "  schema or migration: $CHANGED"
   elif [ "$KIND" = A ]; then
     printf '%s\n' "$CHANGED" | grep -qE "$TEST_FILE" || echo "  new non-test file: $CHANGED"
-  elif ! printf '%s\n' "$NAMED" | grep -qxF -- "$CHANGED"; then echo "  not named by the finding: $CHANGED"
+  elif printf '%s\n' "$NAMED" | grep -qxF -- "$CHANGED"; then :
+  elif [ "$KIND" != D ] && printf '%s\n' "$CHANGED" | grep -qE "$TEST_NAME"; then
+    REMOVED=$(printf '%s\n' "$NUMSTAT" | CHANGED="$CHANGED" awk -F '\t' '$(3) == ENVIRON["CHANGED"] { print $(2) }')
+    [ "$REMOVED" = 0 ] || echo "  existing test changed, not only added to: $CHANGED"
+  else echo "  not named by the finding: $CHANGED"
   fi
 done)
 git show --stat --format= HEAD
@@ -497,8 +510,16 @@ fi
 
 A changed path the finding did not name, a new non-test file, a schema or
 migration file, a dependency manifest or lockfile, or a changed user-visible
-string is outside the finding. A test file added for the fix is inside the
-footprint. The block decides the path checks from file names, and knows only
+string is outside the finding. A test file the finding did not name is inside
+the footprint when the fix removes no line from it: a new file under a test
+directory or with a test file's name (`TEST_FILE`), or lines added to an
+existing file whose own name is a test file's (`TEST_NAME`; `git show
+--numstat` counts no deletions, and a binary file's `-` counts as removed). An
+existing file whose name is not a test file's, such as a helper or data file
+under a test directory, is outside. One whose lines the fix removes or
+rewrites, or that the fix deletes, is outside. A path the finding names is
+inside, test file or not, unless it is a new non-test file, a schema or
+migration file, or a dependency manifest or lockfile. The block decides the path checks from file names, and knows only
 the names written in it. **Whether the fix changed a user-visible string is
 your judgment**: read the diff, because no file name says so and the block can
 print `footprint: inside` over one. The same read catches a schema, manifest
@@ -507,8 +528,24 @@ or lockfile under a name the block does not know.
 When the fix is outside, revert the commit with `git revert --no-edit HEAD`
 (never a reset), spawn no breaker, report the finding as
 **`blocked: needs decision`** with the stat output, and ask the human whether
-the wider change is wanted. If the block aborts it gave no verdict: relay the
-line, and spawn no breaker until a run of it has given one.
+the wider change is wanted. Ask it as one `AskUserQuestion` with two options,
+**yes, widen the fix** and **no, leave it blocked**, mark neither recommended,
+and ask it before Step 3's removal, while the edit lock is still open for this
+run. Say in the question that a contract change leaves descriptions of the old
+contract, and the spec, to update, and that the re-review flags any left
+behind. On **yes**, re-apply the fix as a new commit by reverting the revert,
+`git revert --no-edit <the revert's SHA>`; record that commit the way this
+step records any fix commit on each backend (on `github`, amend its message so
+it ends with item 6's lines); then run this step's remaining checks and the
+breaker rule on it, as `FIX_SHA`, and make item 5's full run again if Step 3
+already made it. Its report line reads `widened by human:` and the outside
+paths, so the `/pre-merge` re-run reads the decision. If the revert of the
+revert does not apply cleanly, because a later fix changed the same lines, run
+`git revert --abort`, leave the finding `blocked: needs decision`, and say
+why. On **no**, the finding
+stays `blocked: needs decision` and goes to § Handoff's menu. If the block
+aborts it gave no verdict: relay the line, and spawn no breaker until a run of
+it has given one.
 
 **The controller reads the after-state off the fix, not off the report.** When
 the fixer reported `supplied`, run the block below and neither of the two
@@ -583,8 +620,13 @@ gives no verdict, so read the removed words by hand.
 
 Then run `git show --word-diff "$FIX_SHA" -- <path>` on the anchored file and
 look at the site: a deletion
-removes the claim's whole sentence and adds no words, and a pointer adds only the
-reference. Removing words while the sentence survives (one member of a list, a
+removes the claim's whole sentence and adds no words, and a pointer replaces it
+with a reference whose target states everything the removed sentence claimed.
+Read the target to check that. A target that states only part of it is the
+partial enumeration that
+[references/restated-claims.md](references/restated-claims.md) § *The remedy, and its limit*
+names, and the after-state is `rejected: reworded`.
+Removing words while the sentence survives (one member of a list, a
 qualifier, a clause) is a reword: what remains is a narrower claim no review has
 read. If the site holds anything else, the after-state is `rejected: reworded`
 whatever the fixer reported. Revert
@@ -866,12 +908,21 @@ Finding 12 — fixed at 5b6c7d8
   class:   an unquoted expansion
   siblings: none found — searched `rg -n 'cp -R \$' bin`
   breaker: not-applicable (no executable reader) — bin/release.sh
+
+Finding 13 — fixed at 4f5a6b7, widened by human: src/api/limits.ts
+  controller: footprint check on 1c2d3e4 → not named by the finding: src/api/limits.ts;
+              reverted at 8d9e0f1, re-applied at 4f5a6b7 on the human's yes
+  fixer:   `pnpm run test` → 0
+  breaker: killed, against 4f5a6b7 — `pnpm run test -- limits.test.ts` → 1 with the
+           limit's check removed (control went red first: same file, deleted assertion → exit 1)
 ```
 
 **When a fixer reports siblings, show them under the finding and ask one
 question before the menu:** **add these sites to this round as their own
 findings**, or **leave them for the next review**. Mark neither recommended;
-which sites join is the human's disposition. Ask it before the removal below,
+which sites join is the human's disposition. Only the `sibling:` lines a fixer
+reported enter the question. A breaker's side note, or a site you noticed
+yourself, is printed in the report and left for the re-review. Ask it before the removal below,
 while the edit lock is still open for this run. Sites the human adds are fixed
 by a fresh fixer each, under the same cap: Steps 1 and 2 as written, one
 finding per site, under this run's id, then their blocks join this report,
@@ -887,6 +938,42 @@ the branch had accumulated by then, and a `survived` misattributed to the wrong
 fix sends the human back to code that was never the subject. When the two SHAs
 match, as they do above, the line is redundant and should still be printed: a
 reader cannot tell a match from an omission.
+
+**Then print one outcome line per finding the run was handed**, after the
+blocks, the sibling sites the human added included. A `refuted` or `blocked`
+finding makes no commit, so this line is the only trace it leaves, and this
+skill writes it nowhere: § Handoff hands the lines to the `/pre-merge` re-run,
+which records them where [references/state-backend.md](references/state-backend.md)
+§ Where the review's records live says. Each line is one table row:
+
+```
+| <run id> | <n> | <claim> | <outcome> | <commit> | <breaker> |
+```
+
+`<run id>` is Step 0's `FIX_FINDINGS_RUN`. `<n>` is the finding's number.
+`<claim>` is the finding's claim in one line, named in domain terms so the row
+reads cold, with any `|` written as `/`. `<commit>` is the first SHA the
+block's heading names (the fix commit, or the leftover `fixup!` commit), or
+`none`. `<breaker>` is the first word of the block's `breaker:` line
+(`killed`, `survived`, `not-run`, `not-applicable`, or `none`), so it is `none`
+only when that line itself reads `none`.
+`<outcome>` is exactly one of these words:
+
+| Outcome | The finding's block reads |
+|---|---|
+| `fixed` | `fixed at <sha>`, with or without an after-state |
+| `fixed, widened by human` | `fixed at <sha>, widened by human: <paths>` |
+| `refuted` | the fixer's `refuted`, with no commit |
+| `blocked` | `blocked` for any cause the two rows below do not name |
+| `blocked: carries an instruction` | the fixer's `blocked: carries an instruction`, with no commit |
+| `blocked: needs decision` | the footprint check's revert, left blocked |
+| `rejected: reworded` | the controller's revert of a reworded prose fix |
+| `rejected: carries an instruction` | the controller's revert of a fix that removed a code span |
+
+For the report above, finding 3's line is
+`| 20261104T120000Z | 3 | Over-fetch computed at the use site, not from its constant | fixed | a1b2c3d | survived |`
+and finding 7's is
+`| 20261104T120000Z | 7 | Retry delay doubles past the configured cap | blocked | e1f2a3b | none |`.
 
 Then remove `.claude/.fix-findings-active`, resolving it through the same
 fallback the harness line above used, so the removal reaches the file that line
@@ -1037,16 +1124,18 @@ stop.
   did not write the code under repair; a per-finding breaker verdict, the SHA it
   archived, and the command behind it, or the reason none was spawned; `refuted` reports for findings the
   tree did not confirm; a revert for any prose-claim fix Step 1 rejected and for any fix its
-  footprint check blocked; and,
+  footprint check blocked, followed by a re-applied commit when the human widened it; and,
   for a `blocked` fix that left a `fixup!` commit (Step 1), that commit's SHA
-  with no breaker verdict. It produces no stamp, no PR edit, and no merge.
+  with no breaker verdict; and one outcome line per finding (Step 3). It
+  produces no stamp, no PR edit, and no merge.
 - **Comes next by default:** a re-run of `/pre-merge` in author-mode. It reads
   the stamp where [references/state-backend.md](references/state-backend.md)
   says it lives (`pre-merge/SKILL.md` Phase 1 step 4), takes the
   post-stamp delta — these fix commits — as its subject, runs the review
   dimensions on that delta with the tree readable around it, and replaces the
-  existing stamp at the new head. Hand it the breaker verdicts as evidence and
-  the finding numbers each commit closes. There is no range to hand it: it
+  existing stamp at the new head. Hand it the breaker verdicts as evidence, the
+  finding numbers each commit closes, and Step 3's outcome lines, which it
+  records (`pre-merge/SKILL.md` Phase 4). There is no range to hand it: it
   derives the range from the stamp, and falls back to the whole branch in the
   four states `pre-merge/SKILL.md` Phase 1 step 4 names. Then
   `/compound` if a lesson emerged — which commits onto the branch and hands
@@ -1080,10 +1169,27 @@ this branch, and the range from `base-ref` otherwise. Both arms count only
 what is in that range. Step 1's blame range is a different one, the range
 `/pre-merge`'s fold rebases, and Step 1's fixup-target block sets it.
 
+**A round that made no commit did not move `HEAD`.** Its outcome lines are
+recorded only if a `/pre-merge` run in this session is handed them, and when
+the stamp already names `HEAD`, that run re-reads the whole slice
+(`pre-merge/SKILL.md` Phase 1 step 4).
+
+**Below two rounds, when nothing in the round needs a decision, start the
+`/pre-merge` re-run without asking the menu**, and print one line saying so:
+`Re-running /pre-merge: no finding in this round needs a decision.`
+Nothing needs a decision when every finding's outcome in Step 3's outcome
+table is `fixed`, `fixed, widened by human`, or `refuted`, and at least one is
+not `refuted`; item 5's full run after the last fixer exited 0; no breaker
+verdict is `survived` or `not-run`; and none of the run-specific follow-ups
+below applies. When that full run did not exit 0, ask the menu. When the runner
+printed a count of tests or suites and it is zero, ask the menu. In every other
+case, ask the menu as follows.
+
 **Below two rounds**, recommended option first: **→ Re-run `/pre-merge`
 (recommended — review the fixes and re-stamp)**, **Fix another finding —
 `/fix-findings <numbers>`**, **Stop here — leave the fixes unreviewed on the
-branch**. **At two or more**, this branch has already been through a fix round
+branch**; Stop here's description says this round's outcome lines are recorded
+only by a `/pre-merge` run in this session that is handed them. **At two or more**, this branch has already been through a fix round
 and a re-review, and across three repos the third round found a new
 contradiction more often than it closed one (chrislacey89/skills#347 — chrislacey89/skills#345 counted its own
 rounds to five before deleting the rule it was patching). Lead with **→ Hand

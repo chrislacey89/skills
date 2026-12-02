@@ -668,6 +668,14 @@ if grep -qxF -- "$blocked_token" <<< "$real_tokens"; then
 else
     bad "the Step 3 report block prints no '$blocked_token'" "tokens: $(printf '%s' "$real_tokens" | tr '\n' '|')"
 fi
+# The human's yes to the wider change is its own after-state, printed with the
+# outside paths, so the /pre-merge re-run can read the decision.
+WIDENED_STEM="widened by human:"
+if grep -q "^$WIDENED_STEM ." <<< "$real_tokens"; then
+    ok "the Step 3 report block prints '$WIDENED_STEM' followed by the outside paths"
+else
+    bad "the Step 3 report block prints no '$WIDENED_STEM <paths>' after-state" "tokens: $(printf '%s' "$real_tokens" | tr '\n' '|')"
+fi
 
 shells=("$BASH")
 if command -v zsh >/dev/null 2>&1; then
@@ -680,16 +688,20 @@ fi
 
 fp_base="$fixture/footprint-base"
 git init -q "$fp_base"
-mkdir -p "$fp_base/src" "$fp_base/tests" "$fp_base/db/migrations"
-for f in "src/guard.ts" "src/other.ts" "src/two words.ts" "src/café.ts" "tests/guard.test.ts" "package.json" "pnpm-lock.yaml" "schema.sql" "db/migrations/001_init.sql"; do
+mkdir -p "$fp_base/src" "$fp_base/tests/helpers" "$fp_base/db/migrations"
+for f in "src/guard.ts" "src/other.ts" "src/two words.ts" "src/café.ts" "src/guard.spec.ts" "tests/guard.test.ts" "tests/helpers/setup.ts" "tests/data.csv" "package.json" "pnpm-lock.yaml" "schema.sql" "db/migrations/001_init.sql"; do
     printf 'before\n' > "$fp_base/$f"
 done
 git -C "$fp_base" add -A
 git -C "$fp_base" commit -q -m "footprint base"
 
 # footprint_case <shell> <expected line, or "abort"> <label> <named paths> <path written by the fix>...
-# A leading "-" deletes the path. "abort" makes one more commit after the fix,
-# so the fix is no longer HEAD.
+# A leading "-" deletes the path. A leading "+" appends a line to it and
+# removes none. A leading "%" rewrites it as a binary file. Any other path is
+# rewritten, which removes its one line. "abort" makes one more commit after
+# the fix, so the fix is no longer HEAD. When FP_ALSO is set, the block's
+# output must also hold that exact line.
+FP_ALSO=
 footprint_case() {
     local sh="$1" want="$2" label="$3" named="$4" work f sha script out rc=0
     shift 4
@@ -699,6 +711,12 @@ footprint_case() {
     for f in "$@"; do
         if [ "${f#-}" != "$f" ]; then
             git -C "$work" rm -q -- "${f#-}"
+        elif [ "${f#+}" != "$f" ]; then
+            printf 'added\n' >> "$work/${f#+}"
+            git -C "$work" add -- "${f#+}"
+        elif [ "${f#%}" != "$f" ]; then
+            printf 'bin\000ary\n' > "$work/${f#%}"
+            git -C "$work" add -- "${f#%}"
         else
             mkdir -p "$(dirname "$work/$f")"
             printf 'after\n' > "$work/$f"
@@ -721,7 +739,8 @@ footprint_case() {
     label="${sh##*/}: $label"
     if [ "$want" = abort ]; then
         if [ "$rc" -ne 0 ] && ! grep -q '^footprint: ' <<< "$out"; then ok "$label"; else bad "$label" "exit=$rc: $out"; fi
-    elif [ "$rc" -eq 0 ] && grep -qxF -- "$want" <<< "$out" && grep -qE 'files? changed' <<< "$out"; then
+    elif [ "$rc" -eq 0 ] && grep -qxF -- "$want" <<< "$out" && grep -qE 'files? changed' <<< "$out" \
+        && { [ -z "$FP_ALSO" ] || grep -qxF -- "$FP_ALSO" <<< "$out"; }; then
         ok "$label"
     else
         bad "$label" "exit=$rc: $out"
@@ -731,6 +750,10 @@ footprint_case() {
 for sh in "${shells[@]}"; do
     footprint_case "$sh" "$INSIDE_LINE" "a fix to the one named file is inside" "src/guard.ts" src/guard.ts
     footprint_case "$sh" "$INSIDE_LINE" "a test file added for the fix is inside" "src/guard.ts" src/guard.ts tests/regression.test.ts
+    # tests/regression.test.ts matches both of TEST_FILE's readings, so each
+    # reading gets a new file that only it admits.
+    footprint_case "$sh" "$INSIDE_LINE" "a new plain-named file under a test directory is inside" "src/guard.ts" src/guard.ts tests/helpers/factory.ts
+    footprint_case "$sh" "$INSIDE_LINE" "a new test-named file outside any test directory is inside" "src/guard.ts" src/guard.ts src/regression.spec.ts
     footprint_case "$sh" "$INSIDE_LINE" "two named paths, one with a space and one not ASCII, are inside" $'src/two words.ts\nsrc/café.ts' "src/two words.ts" "src/café.ts"
     footprint_case "$sh" "$INSIDE_LINE" "deleting a named path is inside" "src/other.ts" -src/other.ts
     footprint_case "$sh" "$BLOCKED_LINE" "a second path the finding did not name is outside" "src/guard.ts" src/guard.ts src/other.ts
@@ -744,6 +767,22 @@ for sh in "${shells[@]}"; do
     footprint_case "$sh" "$BLOCKED_LINE" "a named migration is outside" "db/migrations/001_init.sql" db/migrations/001_init.sql
     footprint_case "$sh" "$BLOCKED_LINE" "a new migration is outside, even under a test directory" "src/guard.ts" src/guard.ts tests/migrations/002_add.sql
     footprint_case "$sh" abort "a fix that is no longer HEAD gets no verdict" "src/guard.ts" src/guard.ts
+    # A test added to an existing test file the finding did not name (#804's
+    # follow-up): inside when the fix removes no line from it, outside when it
+    # removes or rewrites one, or cannot be counted.
+    footprint_case "$sh" "$INSIDE_LINE" "tests appended to an unnamed existing test file are inside" "src/guard.ts" src/guard.ts +tests/guard.test.ts
+    footprint_case "$sh" "$BLOCKED_LINE" "a line appended to an unnamed non-test file is outside" "src/guard.ts" src/guard.ts +src/other.ts
+    # An existing file is read by its NAME: a test directory alone does not
+    # make a helper or a data file a test. tests/guard.test.ts above matches
+    # both the directory and the name, so it cannot tell the two readings apart.
+    footprint_case "$sh" "$BLOCKED_LINE" "a line appended to an unnamed helper under a test directory is outside" "src/guard.ts" src/guard.ts +tests/helpers/setup.ts
+    footprint_case "$sh" "$BLOCKED_LINE" "a line appended to an unnamed data file under a test directory is outside" "src/guard.ts" src/guard.ts +tests/data.csv
+    footprint_case "$sh" "$INSIDE_LINE" "tests appended to an unnamed test-named file outside a test directory are inside" "src/guard.ts" src/guard.ts +src/guard.spec.ts
+    FP_ALSO="  existing test changed, not only added to: tests/guard.test.ts"
+    footprint_case "$sh" "$BLOCKED_LINE" "an unnamed existing test file with a removed line is outside, under its own label" "src/guard.ts" src/guard.ts tests/guard.test.ts
+    footprint_case "$sh" "$BLOCKED_LINE" "an unnamed existing test file rewritten as binary is outside" "src/guard.ts" src/guard.ts %tests/guard.test.ts
+    FP_ALSO=
+    footprint_case "$sh" "$INSIDE_LINE" "a named existing test file with a removed line is inside" "tests/guard.test.ts" tests/guard.test.ts
 done
 
 # ============================================================================
