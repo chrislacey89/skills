@@ -688,8 +688,8 @@ fi
 
 fp_base="$fixture/footprint-base"
 git init -q "$fp_base"
-mkdir -p "$fp_base/src" "$fp_base/tests" "$fp_base/db/migrations"
-for f in "src/guard.ts" "src/other.ts" "src/two words.ts" "src/café.ts" "tests/guard.test.ts" "package.json" "pnpm-lock.yaml" "schema.sql" "db/migrations/001_init.sql"; do
+mkdir -p "$fp_base/src" "$fp_base/tests/helpers" "$fp_base/db/migrations"
+for f in "src/guard.ts" "src/other.ts" "src/two words.ts" "src/café.ts" "src/guard.spec.ts" "tests/guard.test.ts" "tests/helpers/setup.ts" "tests/data.csv" "package.json" "pnpm-lock.yaml" "schema.sql" "db/migrations/001_init.sql"; do
     printf 'before\n' > "$fp_base/$f"
 done
 git -C "$fp_base" add -A
@@ -768,6 +768,12 @@ for sh in "${shells[@]}"; do
     # removes or rewrites one, or cannot be counted.
     footprint_case "$sh" "$INSIDE_LINE" "tests appended to an unnamed existing test file are inside" "src/guard.ts" src/guard.ts +tests/guard.test.ts
     footprint_case "$sh" "$BLOCKED_LINE" "a line appended to an unnamed non-test file is outside" "src/guard.ts" src/guard.ts +src/other.ts
+    # An existing file is read by its NAME: a test directory alone does not
+    # make a helper or a data file a test. tests/guard.test.ts above matches
+    # both the directory and the name, so it cannot tell the two readings apart.
+    footprint_case "$sh" "$BLOCKED_LINE" "a line appended to an unnamed helper under a test directory is outside" "src/guard.ts" src/guard.ts +tests/helpers/setup.ts
+    footprint_case "$sh" "$BLOCKED_LINE" "a line appended to an unnamed data file under a test directory is outside" "src/guard.ts" src/guard.ts +tests/data.csv
+    footprint_case "$sh" "$INSIDE_LINE" "tests appended to an unnamed test-named file outside a test directory are inside" "src/guard.ts" src/guard.ts +src/guard.spec.ts
     FP_ALSO="  existing test changed, not only added to: tests/guard.test.ts"
     footprint_case "$sh" "$BLOCKED_LINE" "an unnamed existing test file with a removed line is outside, under its own label" "src/guard.ts" src/guard.ts tests/guard.test.ts
     footprint_case "$sh" "$BLOCKED_LINE" "an unnamed existing test file rewritten as binary is outside" "src/guard.ts" src/guard.ts %tests/guard.test.ts

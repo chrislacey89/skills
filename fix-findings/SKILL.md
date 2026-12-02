@@ -485,14 +485,15 @@ NUMSTAT=$(git -c core.quotePath=false show --format= --no-renames --numstat HEAD
 MANIFEST='(^|/)(package\.json|composer\.json|Cargo\.toml|go\.mod|Gemfile|pyproject\.toml|requirements[^/]*\.txt|pom\.xml|build\.gradle(\.kts)?|Package\.swift)$'
 LOCKFILE='\.lock(b|file)?$|(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum)$'
 SCHEMA='(^|/)(migrations?|migrate)/|(^|/)(schema|structure)\.[^./]+$|\.(prisma|schema\.json)$'
-TEST_FILE='(^|/)(tests?|specs?|__tests__)/|(^|/)test[-_][^/]*$|[._-](test|spec)\.[^/]+$|[a-z]Test\.[A-Za-z]+$'
+TEST_NAME='(^|/)test[-_][^/]*$|[._-](test|spec)\.[^/]+$|[a-z]Test\.[A-Za-z]+$'
+TEST_FILE="(^|/)(tests?|specs?|__tests__)/|$TEST_NAME"
 OUTSIDE=$(printf '%s\n' "$CHANGES" | while IFS="$(printf '\t')" read -r KIND CHANGED; do
   if printf '%s\n' "$CHANGED" | grep -qE "$MANIFEST|$LOCKFILE"; then echo "  dependency manifest or lockfile: $CHANGED"
   elif printf '%s\n' "$CHANGED" | grep -qE "$SCHEMA"; then echo "  schema or migration: $CHANGED"
   elif [ "$KIND" = A ]; then
     printf '%s\n' "$CHANGED" | grep -qE "$TEST_FILE" || echo "  new non-test file: $CHANGED"
   elif printf '%s\n' "$NAMED" | grep -qxF -- "$CHANGED"; then :
-  elif [ "$KIND" != D ] && printf '%s\n' "$CHANGED" | grep -qE "$TEST_FILE"; then
+  elif [ "$KIND" != D ] && printf '%s\n' "$CHANGED" | grep -qE "$TEST_NAME"; then
     REMOVED=$(printf '%s\n' "$NUMSTAT" | CHANGED="$CHANGED" awk -F '\t' '$(3) == ENVIRON["CHANGED"] { print $(2) }')
     [ "$REMOVED" = 0 ] || echo "  existing test changed, not only added to: $CHANGED"
   else echo "  not named by the finding: $CHANGED"
@@ -510,9 +511,12 @@ fi
 A changed path the finding did not name, a new non-test file, a schema or
 migration file, a dependency manifest or lockfile, or a changed user-visible
 string is outside the finding. A test file the finding did not name is inside
-the footprint when the fix removes no line from it: a new test file, or tests
-added to an existing one (`git show --numstat` counts no deletions, and a
-binary file's `-` counts as removed). One whose lines the fix removes or
+the footprint when the fix removes no line from it: a new file under a test
+directory or with a test file's name (`TEST_FILE`), or lines added to an
+existing file whose own name is a test file's (`TEST_NAME`; `git show
+--numstat` counts no deletions, and a binary file's `-` counts as removed). An
+existing file whose name is not a test file's, such as a helper or data file
+under a test directory, is outside. One whose lines the fix removes or
 rewrites, or that the fix deletes, is outside. A path the finding names is
 inside, test file or not, unless it is a new non-test file, a schema or
 migration file, or a dependency manifest or lockfile. The block decides the path checks from file names, and knows only
