@@ -762,6 +762,13 @@ assert_eq yes "$(has 'one option per open finding')" "…with one option per ope
 assert_eq yes "$(has 'Pre-select nothing')" "…nothing pre-selected"
 assert_eq yes "$(has 'mark no option recommended')" "…no option marked recommended"
 assert_eq yes "$(has 'propose no set')" "…and no set proposed before it"
+# `all` is a word the human types after seeing the findings,
+# not an option the skill offers: the question's text names it, and the rules
+# above still hold beside it.
+# shellcheck disable=SC2016  # the backticks are markdown being matched, not a command substitution
+assert_eq yes "$(has 'the human may type `all` through "Other" to name every open finding')" "the follow-up names all as an answer the human may type"
+assert_eq yes "$(has 'exactly the findings this follow-up lists as options')" "…meaning exactly the findings listed as options"
+assert_eq yes "$(has 'adds no option and pre-selects nothing')" "…and naming it adds no option and pre-selects nothing"
 # shellcheck disable=SC2016  # the backticks are markdown being matched, not a command substitution
 assert_eq yes "$(has '`survived` breaker verdict')" "a surviving breaker verdict is its own option"
 assert_eq yes "$(has 'exactly the numbers they select')" "/fix-findings gets exactly the numbers selected"

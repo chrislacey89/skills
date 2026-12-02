@@ -46,7 +46,8 @@ which invokes it with those thread numbers; or the human types
 `/fix-findings <numbers>` directly after reading a review. It is model-invocable so the menu choice can actually run it —
 the cost is its `description` in every session's context window (`CLAUDE.md`
 § *Invocation mechanics*). What gates it is the input, not the flag: never
-invoke it without finding numbers a human named in this session. A model that
+invoke it without finding numbers a human named in this session (or the word
+`all`, which § Inputs defines). A model that
 picks the numbers itself has selected findings, which is the first thing this
 skill is not.
 
@@ -77,7 +78,11 @@ human to dispose of findings, so there is no valid input.
 
 - **The finding numbers** the human named — typed as `/fix-findings 1 3 4`,
   given in answer to `/pre-merge`'s follow-up question after the menu choice, or
-  typed as a **fix** disposition in `/respond-to-review`.
+  typed as a **fix** disposition in `/respond-to-review`. After the findings are
+  printed, the human may type the word `all` instead, as `/fix-findings all` or
+  through "Other" in `/pre-merge`'s follow-up. It names every open finding:
+  exactly the set that follow-up lists as options, and nothing else. This skill
+  never offers it or proposes a set; the word is the human's.
 - **The findings themselves.** In author-mode they are terminal output from the
   `/pre-merge` run still in this session. If that session is gone, read the
   `## Review Disposition Ledger` loop-mode wrote for exactly this case, where
@@ -1121,6 +1126,15 @@ esac
 this branch, and the range from `base-ref` otherwise. Both arms count only
 what is in that range. Step 1's blame range is a different one, the range
 `/pre-merge`'s fold rebases, and Step 1's fixup-target block sets it.
+
+**Below two rounds, when nothing in the round needs a decision, start the
+`/pre-merge` re-run without asking the menu**, and print one line saying so:
+`Re-running /pre-merge: every finding in this round ended fixed or refuted.`
+Nothing needs a decision when every finding in the round ended `fixed` or
+`refuted` and at least one ended `fixed`, no breaker verdict is `survived` or
+`not-run`, and none of the run-specific follow-ups below applies. A round in
+which every finding was `refuted` made no commit, so there is nothing for a
+re-run to read. In every other case, ask the menu as follows.
 
 **Below two rounds**, recommended option first: **→ Re-run `/pre-merge`
 (recommended — review the fixes and re-stamp)**, **Fix another finding —
