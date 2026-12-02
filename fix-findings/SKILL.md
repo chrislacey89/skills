@@ -935,6 +935,41 @@ fix sends the human back to code that was never the subject. When the two SHAs
 match, as they do above, the line is redundant and should still be printed: a
 reader cannot tell a match from an omission.
 
+**Then print one outcome line per finding the run was handed**, after the
+blocks, the sibling sites the human added included. A `refuted` or `blocked`
+finding makes no commit, so this line is the only trace it leaves, and this
+skill writes it nowhere: § Handoff hands the lines to the `/pre-merge` re-run,
+which records them where [references/state-backend.md](references/state-backend.md)
+§ Where the review's records live says. Each line is one table row:
+
+```
+| <run id> | <n> | <claim> | <outcome> | <commit> | <breaker> |
+```
+
+`<run id>` is Step 0's `FIX_FINDINGS_RUN`. `<n>` is the finding's number.
+`<claim>` is the finding's claim in one line, named in domain terms so the row
+reads cold, with any `|` written as `/`. `<commit>` is the first SHA the
+block's heading names (the fix commit, or the leftover `fixup!` commit), or
+`none`. `<breaker>` is the breaker verdict's first word (`killed`, `survived`,
+`not-run`, `not-applicable`), or `none` when no breaker was spawned.
+`<outcome>` is exactly one of these words:
+
+| Outcome | The finding's block reads |
+|---|---|
+| `fixed` | `fixed at <sha>`, with or without an after-state |
+| `fixed, widened by human` | `fixed at <sha>, widened by human: <paths>` |
+| `refuted` | the fixer's `refuted`, with no commit |
+| `blocked` | `blocked` for any cause the two rows below do not name |
+| `blocked: carries an instruction` | the fixer's `blocked: carries an instruction`, with no commit |
+| `blocked: needs decision` | the footprint check's revert, left blocked |
+| `rejected: reworded` | the controller's revert of a reworded prose fix |
+| `rejected: carries an instruction` | the controller's revert of a fix that removed a code span |
+
+For the report above, finding 3's line is
+`| 20261104T120000Z | 3 | Over-fetch computed at the use site, not from its constant | fixed | a1b2c3d | survived |`
+and finding 7's is
+`| 20261104T120000Z | 7 | Retry delay doubles past the configured cap | blocked | e1f2a3b | none |`.
+
 Then remove `.claude/.fix-findings-active`, resolving it through the same
 fallback the harness line above used, so the removal reaches the file that line
 actually created:
@@ -1086,14 +1121,16 @@ stop.
   tree did not confirm; a revert for any prose-claim fix Step 1 rejected and for any fix its
   footprint check blocked, followed by a re-applied commit when the human widened it; and,
   for a `blocked` fix that left a `fixup!` commit (Step 1), that commit's SHA
-  with no breaker verdict. It produces no stamp, no PR edit, and no merge.
+  with no breaker verdict; and one outcome line per finding (Step 3). It
+  produces no stamp, no PR edit, and no merge.
 - **Comes next by default:** a re-run of `/pre-merge` in author-mode. It reads
   the stamp where [references/state-backend.md](references/state-backend.md)
   says it lives (`pre-merge/SKILL.md` Phase 1 step 4), takes the
   post-stamp delta — these fix commits — as its subject, runs the review
   dimensions on that delta with the tree readable around it, and replaces the
-  existing stamp at the new head. Hand it the breaker verdicts as evidence and
-  the finding numbers each commit closes. There is no range to hand it: it
+  existing stamp at the new head. Hand it the breaker verdicts as evidence, the
+  finding numbers each commit closes, and Step 3's outcome lines, which it
+  records (`pre-merge/SKILL.md` Phase 4). There is no range to hand it: it
   derives the range from the stamp, and falls back to the whole branch in the
   four states `pre-merge/SKILL.md` Phase 1 step 4 names. Then
   `/compound` if a lesson emerged — which commits onto the branch and hands
@@ -1139,7 +1176,8 @@ re-run to read. In every other case, ask the menu as follows.
 **Below two rounds**, recommended option first: **→ Re-run `/pre-merge`
 (recommended — review the fixes and re-stamp)**, **Fix another finding —
 `/fix-findings <numbers>`**, **Stop here — leave the fixes unreviewed on the
-branch**. **At two or more**, this branch has already been through a fix round
+branch**; Stop here's description says this round's outcome lines are
+recorded only by a re-run in this session. **At two or more**, this branch has already been through a fix round
 and a re-review, and across three repos the third round found a new
 contradiction more often than it closed one (chrislacey89/skills#347 — chrislacey89/skills#345 counted its own
 rounds to five before deleting the rule it was patching). Lead with **→ Hand
