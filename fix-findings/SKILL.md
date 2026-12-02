@@ -962,7 +962,7 @@ which records them where [references/state-backend.md](references/state-backend.
 § Where the review's records live says. Each line is one table row:
 
 ```
-| <run id> | <n> | <claim> | <outcome> | <commit> | <breaker> |
+| <run id> | <n> | <claim> | <outcome> | <commit> | <breaker> | <chosen by> |
 ```
 
 `<run id>` is Step 0's `FIX_FINDINGS_RUN`. `<n>` is the finding's number.
@@ -971,7 +971,10 @@ reads cold, with any `|` written as `/`. `<commit>` is the first SHA the
 block's heading names (the fix commit, or the leftover `fixup!` commit), or
 `none`. `<breaker>` is the first word of the block's `breaker:` line
 (`killed`, `survived`, `not-run`, `not-applicable`, or `none`), so it is `none`
-only when that line itself reads `none`.
+only when that line itself reads `none`. `<chosen by>` is `human` when the
+human named the finding, which is every finding of round 1 and of any run
+without `--rounds`, and `rounds rule` when § Unattended rounds took it in a
+later round.
 `<outcome>` is exactly one of these words:
 
 | Outcome | The finding's block reads |
@@ -986,9 +989,9 @@ only when that line itself reads `none`.
 | `rejected: carries an instruction` | the controller's revert of a fix that removed a code span |
 
 For the report above, finding 3's line is
-`| 20261104T120000Z | 3 | Over-fetch computed at the use site, not from its constant | fixed | a1b2c3d | survived |`
+`| 20261104T120000Z | 3 | Over-fetch computed at the use site, not from its constant | fixed | a1b2c3d | survived | human |`
 and finding 7's is
-`| 20261104T120000Z | 7 | Retry delay doubles past the configured cap | blocked | e1f2a3b | none |`.
+`| 20261104T120000Z | 7 | Retry delay doubles past the configured cap | blocked | e1f2a3b | none | human |`.
 
 Then remove `.claude/.fix-findings-active`, resolving it through the same
 fallback the harness line above used, so the removal reaches the file that line
