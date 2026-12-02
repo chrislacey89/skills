@@ -1,6 +1,6 @@
 ---
 name: fix-findings
-description: "Invoked helper skill for fixing the review findings a human has already chosen (from a /pre-merge review, or teammate review threads marked fix in /respond-to-review), with a fresh sub-agent writing each fix and a second fresh sub-agent trying to break it. Enter from the /pre-merge next-step menu option \"Fix a finding on this branch first\", from /respond-to-review, or by typing /fix-findings <numbers>; never self-trigger without finding numbers the human picked. Not for choosing which findings to act on, not for stamping review currency, and not for merging."
+description: "Invoked helper skill for fixing the review findings a human has already chosen (from a /pre-merge review, or teammate review threads marked fix in /respond-to-review), with a fresh sub-agent writing each fix and a second fresh sub-agent trying to break it. Enter from the /pre-merge next-step menu option \"Fix a finding on this branch first\", from /respond-to-review, or by typing /fix-findings <numbers>; never self-trigger without finding numbers the human picked, outside the --rounds mode they typed (§ Unattended rounds). Not for choosing which findings to act on, not for stamping review currency, and not for merging."
 sources:
   primary:
     - "Engineering a Safer World — Nancy Leveson"
@@ -1239,7 +1239,8 @@ from selecting findings, and what this exception has not shown, is
 ## Handoff
 
 - **Expected input:** the finding numbers a human chose from a `/pre-merge`
-  review, or the teammate review threads a human marked **fix** in
+  review (in the later rounds of § Unattended rounds, the numbers its rule
+  takes), or the teammate review threads a human marked **fix** in
   `/respond-to-review`, plus the findings themselves (terminal output, the
   ledger, or the verbatim threads), on a clean branch that has been reviewed.
 - **Produces:** one commit per accepted finding, each authored by a context that
