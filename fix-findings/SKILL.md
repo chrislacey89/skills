@@ -448,8 +448,8 @@ does not demote it. A fixup-target block that printed `fixup target aborted:`
 is `blocked` too, with no commit: relay that line, and do not fall back to an
 ordinary commit, because the block could not say whether one is right.
 A `fixed` under item 4's prose-claim case also names the after-state of the
-site the finding anchored on. The table's last row is the one that can end any
-`fixed`, prose or not:
+site the finding anchored on. The table's last two rows are the ones that can
+end any `fixed`, prose or not:
 
 | After-state | Named by | What the anchored site holds at the fix commit |
 |---|---|---|
@@ -459,6 +459,7 @@ site the finding anchored on. The table's last row is the one that can end any
 | `rejected: carries an instruction` | the controller | a deletion or pointer whose removed words include a code span, or a pointer to its own item |
 | `rejected: reworded` | the controller | anything else |
 | `blocked: needs decision` | the controller | whatever it holds, the commit reached outside the finding (the footprint check below) |
+| `widened by human: <outside paths>` | the controller | the blocked fix, re-applied on the human's yes; the paths are the ones the footprint check printed |
 
 **Compare the fix's footprint with the finding's before any breaker runs.** Do
 it first, on every `fixed`, while the fix commit is still `HEAD`. Give the
@@ -474,6 +475,8 @@ FULL=$(git rev-parse --verify -q "$FIX_SHA^{commit}") || fp_abort "$FIX_SHA is n
 [ "$FULL" = "$(git rev-parse HEAD)" ] || fp_abort "$FIX_SHA is not HEAD"
 CHANGES=$(git -c core.quotePath=false show --format= --no-renames --name-status HEAD) && [ -n "$CHANGES" ] \
   || fp_abort "cannot read the paths $FIX_SHA changed"
+NUMSTAT=$(git -c core.quotePath=false show --format= --no-renames --numstat HEAD) \
+  || fp_abort "cannot read the lines $FIX_SHA removed"
 MANIFEST='(^|/)(package\.json|composer\.json|Cargo\.toml|go\.mod|Gemfile|pyproject\.toml|requirements[^/]*\.txt|pom\.xml|build\.gradle(\.kts)?|Package\.swift)$'
 LOCKFILE='\.lock(b|file)?$|(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum)$'
 SCHEMA='(^|/)(migrations?|migrate)/|(^|/)(schema|structure)\.[^./]+$|\.(prisma|schema\.json)$'
@@ -483,7 +486,11 @@ OUTSIDE=$(printf '%s\n' "$CHANGES" | while IFS="$(printf '\t')" read -r KIND CHA
   elif printf '%s\n' "$CHANGED" | grep -qE "$SCHEMA"; then echo "  schema or migration: $CHANGED"
   elif [ "$KIND" = A ]; then
     printf '%s\n' "$CHANGED" | grep -qE "$TEST_FILE" || echo "  new non-test file: $CHANGED"
-  elif ! printf '%s\n' "$NAMED" | grep -qxF -- "$CHANGED"; then echo "  not named by the finding: $CHANGED"
+  elif printf '%s\n' "$NAMED" | grep -qxF -- "$CHANGED"; then :
+  elif [ "$KIND" != D ] && printf '%s\n' "$CHANGED" | grep -qE "$TEST_FILE"; then
+    REMOVED=$(printf '%s\n' "$NUMSTAT" | CHANGED="$CHANGED" awk -F '\t' '$(3) == ENVIRON["CHANGED"] { print $(2) }')
+    [ "$REMOVED" = 0 ] || echo "  existing test changed, not only added to: $CHANGED"
+  else echo "  not named by the finding: $CHANGED"
   fi
 done)
 git show --stat --format= HEAD
@@ -497,8 +504,13 @@ fi
 
 A changed path the finding did not name, a new non-test file, a schema or
 migration file, a dependency manifest or lockfile, or a changed user-visible
-string is outside the finding. A test file added for the fix is inside the
-footprint. The block decides the path checks from file names, and knows only
+string is outside the finding. A test file the finding did not name is inside
+the footprint when the fix removes no line from it: a new test file, or tests
+added to an existing one (`git show --numstat` counts no deletions, and a
+binary file's `-` counts as removed). One whose lines the fix removes or
+rewrites, or that the fix deletes, is outside. A path the finding names is
+inside, test file or not, unless it is a new non-test file, a schema or
+migration file, or a dependency manifest or lockfile. The block decides the path checks from file names, and knows only
 the names written in it. **Whether the fix changed a user-visible string is
 your judgment**: read the diff, because no file name says so and the block can
 print `footprint: inside` over one. The same read catches a schema, manifest
@@ -507,8 +519,24 @@ or lockfile under a name the block does not know.
 When the fix is outside, revert the commit with `git revert --no-edit HEAD`
 (never a reset), spawn no breaker, report the finding as
 **`blocked: needs decision`** with the stat output, and ask the human whether
-the wider change is wanted. If the block aborts it gave no verdict: relay the
-line, and spawn no breaker until a run of it has given one.
+the wider change is wanted. Ask it as one `AskUserQuestion` with two options,
+**yes, widen the fix** and **no, leave it blocked**, mark neither recommended,
+and ask it before Step 3's removal, while the edit lock is still open for this
+run. Say in the question that a contract change leaves descriptions of the old
+contract, and the spec, to update, and that the re-review flags any left
+behind. On **yes**, re-apply the fix as a new commit by reverting the revert,
+`git revert --no-edit <the revert's SHA>`; record that commit the way this
+step records any fix commit on each backend (on `github`, amend its message so
+it ends with item 6's lines); then run this step's remaining checks and the
+breaker rule on it, as `FIX_SHA`, and make item 5's full run again if Step 3
+already made it. Its report line reads `widened by human:` and the outside
+paths, so the `/pre-merge` re-run reads the decision. If the revert of the
+revert does not apply cleanly, because a later fix changed the same lines, run
+`git revert --abort`, leave the finding `blocked: needs decision`, and say
+why. On **no**, the finding
+stays `blocked: needs decision` and goes to § Handoff's menu. If the block
+aborts it gave no verdict: relay the line, and spawn no breaker until a run of
+it has given one.
 
 **The controller reads the after-state off the fix, not off the report.** When
 the fixer reported `supplied`, run the block below and neither of the two
@@ -583,8 +611,13 @@ gives no verdict, so read the removed words by hand.
 
 Then run `git show --word-diff "$FIX_SHA" -- <path>` on the anchored file and
 look at the site: a deletion
-removes the claim's whole sentence and adds no words, and a pointer adds only the
-reference. Removing words while the sentence survives (one member of a list, a
+removes the claim's whole sentence and adds no words, and a pointer replaces it
+with a reference whose target states everything the removed sentence claimed.
+Read the target to check that. A target that states only part of it is the
+partial enumeration that
+[references/restated-claims.md](references/restated-claims.md) § *The remedy, and its limit*
+names, and the after-state is `rejected: reworded`.
+Removing words while the sentence survives (one member of a list, a
 qualifier, a clause) is a reword: what remains is a narrower claim no review has
 read. If the site holds anything else, the after-state is `rejected: reworded`
 whatever the fixer reported. Revert
@@ -866,12 +899,21 @@ Finding 12 — fixed at 5b6c7d8
   class:   an unquoted expansion
   siblings: none found — searched `rg -n 'cp -R \$' bin`
   breaker: not-applicable (no executable reader) — bin/release.sh
+
+Finding 13 — fixed at 4f5a6b7, widened by human: src/api/limits.ts
+  controller: footprint check on 1c2d3e4 → not named by the finding: src/api/limits.ts;
+              reverted at 8d9e0f1, re-applied at 4f5a6b7 on the human's yes
+  fixer:   `pnpm run test` → 0
+  breaker: killed, against 4f5a6b7 — `pnpm run test -- limits.test.ts` → 1 with the
+           limit's check removed (control went red first: same file, deleted assertion → exit 1)
 ```
 
 **When a fixer reports siblings, show them under the finding and ask one
 question before the menu:** **add these sites to this round as their own
 findings**, or **leave them for the next review**. Mark neither recommended;
-which sites join is the human's disposition. Ask it before the removal below,
+which sites join is the human's disposition. Only the `sibling:` lines a fixer
+reported enter the question. A breaker's side note, or a site you noticed
+yourself, is printed in the report and left for the re-review. Ask it before the removal below,
 while the edit lock is still open for this run. Sites the human adds are fixed
 by a fresh fixer each, under the same cap: Steps 1 and 2 as written, one
 finding per site, under this run's id, then their blocks join this report,
@@ -1037,7 +1079,7 @@ stop.
   did not write the code under repair; a per-finding breaker verdict, the SHA it
   archived, and the command behind it, or the reason none was spawned; `refuted` reports for findings the
   tree did not confirm; a revert for any prose-claim fix Step 1 rejected and for any fix its
-  footprint check blocked; and,
+  footprint check blocked, followed by a re-applied commit when the human widened it; and,
   for a `blocked` fix that left a `fixup!` commit (Step 1), that commit's SHA
   with no breaker verdict. It produces no stamp, no PR edit, and no merge.
 - **Comes next by default:** a re-run of `/pre-merge` in author-mode. It reads
