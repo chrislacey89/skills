@@ -37,6 +37,10 @@
 #      in /pre-merge's Phase 3 section or its delta re-run paragraph, and no
 #      bold span in /pre-merge's next-step menu paragraph or /fix-findings
 #      § Handoff's menu paragraphs contains --rounds.
+#   Each detector in 4 and 5 whose healthy result is zero hits is first run on
+#   a planted hit (it must fire) and a near miss (it must not), on text built
+#   here, before its zero on the real files is trusted
+#   (docs/solutions/testing-patterns/mechanism-generality-lags-the-pattern-2026-08-23.md).
 
 set -uo pipefail
 
@@ -157,10 +161,21 @@ done
 section "the names the mode cites resolve"
 
 assert_eq 1 "$(grep -c "^$HEADING\$" "$FF" || true)" "'$HEADING' is one heading in /fix-findings"
+# Each citation is the text after "§ " up to the next backtick; it resolves
+# when exactly one /fix-findings `## ` heading is a prefix of it that ends at a
+# word boundary ("§ Handoff's menu" cites Handoff).
 # shellcheck disable=SC2016  # the backticks are markdown being matched, not a command substitution
-cited="$(grep -oE '`/fix-findings` § [A-Z][a-z]+( [a-z]+)?' "$PM" | sed 's/^.*§ //' | sort -u)"
+cited="$(grep -oE '`/fix-findings` § [A-Z][^`]*' "$PM" | sed 's/^`\/fix-findings` § //' | sort -u)"
 need "$cited" "the /fix-findings sections /pre-merge cites"
-assert_eq "${HEADING#\#\# }" "$cited" "every \`/fix-findings\` § section /pre-merge cites is that heading"
+ff_heads="$(sed -n 's/^## //p' "$FF")"
+need "$ff_heads" "the /fix-findings ## headings"
+while IFS= read -r c; do
+    n=0 m=""
+    while IFS= read -r h; do
+        case "$c" in "$h" | "$h"[!A-Za-z0-9]*) n=$((n + 1)) m="$h" ;; esac
+    done <<<"$ff_heads"
+    assert_eq 1 "$n" "a citation of \`/fix-findings\` § ${m:-$c} names exactly one ## heading"
+done <<<"$cited"
 label="$(awk '{ i = index($0, "Phase 4'\''s check marked "); if (!i) exit; s = substr($0, i); if (match(s, /\*\*[^*]+\*\*/)) print substr(s, RSTART, RLENGTH) }' <<<"$mode")"
 need "$label" "the disposal label the mode names"
 assert_eq 1 "$(grep -cF -- "- $label " "$PM" || true)" "the mode's label $label is one bullet of /pre-merge Phase 4's check"
@@ -218,7 +233,15 @@ done <<<"$rows" | while IFS= read -r part; do
     printf '%s\n' "${hit:-UNKNOWN: $part}"
 done | sort -u)"
 assert_eq "$states" "$used" "the example rows use exactly the states the paragraph names"
-assert_eq 0 "$(grep -ciE 'clean|score|[0-9]+ ?/ ?[0-9]+' <<<"$example" || true)" "the readout example block has no match for clean|score|N/N"
+# banned_in_example <text> — lines matching clean|score|N/N. Its healthy count
+# is zero, so it is run on a planted hit and a near miss before its zero on the
+# real block is trusted.
+banned_in_example() { grep -ciE 'clean|score|[0-9]+ ?/ ?[0-9]+' <<<"$1" || true; }
+for planted in 'Round 3: clean' 'Score: 4' '3/5 findings fixed' '3 / 5 fixed'; do
+    assert_eq 1 "$(banned_in_example "$planted")" "self-test: the clean|score|N/N detector fires on '$planted'"
+done
+assert_eq 0 "$(banned_in_example "$(printf '3 (Concern) fixed at a1b2c3d\n5 (Concern) refuted by its fixer: path:12\n3 of 5 rounds')")" "self-test: the clean|score|N/N detector is silent on a readout with no such word"
+assert_eq 0 "$(banned_in_example "$example")" "the readout example block has no match for clean|score|N/N"
 
 # -----------------------------------------------------------------------------
 section "scoped absence of the flag"
@@ -227,17 +250,32 @@ phase3="$(awk '/^### Phase 3: Architectural Review/ { on = 1 } on && /^### Phase
 need "$phase3" "/pre-merge Phase 3"
 delta_para="$(grep -F -- '**On a delta re-run, the delta is the subject and the tree is still readable.**' "$PM" || true)"
 need "$delta_para" "/pre-merge's delta re-run paragraph"
+# term_hits <term> <text> — lines holding <term>, any case. Healthy is zero, so
+# each term is first run on a planted hit and a near miss.
+term_hits() { grep -ciF -- "$1" <<<"$2" || true; }
+assert_eq 1 "$(term_hits "$FLAG" 'type /fix-findings all --ROUNDS after the numbers')" "self-test: the $FLAG detector fires on a planted flag in another case"
+assert_eq 0 "$(term_hits "$FLAG" 'run /pre-merge --loop for more rounds')" "self-test: the $FLAG detector is silent on '--loop ... rounds'"
+assert_eq 1 "$(term_hits 'unattended rounds' 'While the Unattended Rounds run, the brief is unchanged')" "self-test: the 'unattended rounds' detector fires on a planted phrase in another case"
+assert_eq 0 "$(term_hits 'unattended rounds' 'an unattended round of fixes')" "self-test: the 'unattended rounds' detector is silent on 'unattended round of'"
 for t in "$FLAG" "unattended rounds"; do
-    assert_eq 0 "$(grep -ciF -- "$t" <<<"$phase3" || true)" "no '$t' (any case) in /pre-merge Phase 3"
-    assert_eq 0 "$(grep -ciF -- "$t" <<<"$delta_para" || true)" "no '$t' (any case) in /pre-merge's delta re-run paragraph"
+    assert_eq 0 "$(term_hits "$t" "$phase3")" "no '$t' (any case) in /pre-merge Phase 3"
+    assert_eq 0 "$(term_hits "$t" "$delta_para")" "no '$t' (any case) in /pre-merge's delta re-run paragraph"
 done
 pm_menu="$(grep -m1 '^\*\*Next-step menu\.\*\*' "$PM" || true)"
 need "$pm_menu" "/pre-merge's next-step menu paragraph"
 ff_menu="$(awk '/^## Handoff/ { h = 1 } h && /^\*\*Next-step menu\.\*\*/ { on = 1 } on && /runtime handoff line/ { exit } on { print }' "$FF" | tr '\n' ' ' | tr -s ' ')"
 need "$ff_menu" "/fix-findings § Handoff's menu paragraphs"
-labels="$(printf '%s\n%s\n' "$pm_menu" "$ff_menu" | grep -oE '\*\*[^*]+\*\*' || true)"
-need "$labels" "the menus' bold spans"
-assert_eq 0 "$(grep -cF -- "$FLAG" <<<"$labels" || true)" "no bold span in either menu contains $FLAG"
+# bold_flag_hits <text> — bold spans in <text> that contain the flag. Healthy
+# is zero, so it is first run on a planted label and a near miss.
+bold_flag_hits() {
+    local spans
+    spans="$(grep -oE '\*\*[^*]+\*\*' <<<"$1" || true)"
+    grep -cF -- "$FLAG" <<<"$spans" || true
+}
+assert_eq 1 "$(bold_flag_hits "**Fix all unattended (\`/fix-findings all $FLAG\`)**, **Stop here**")" "self-test: the bold-span detector fires on a planted label carrying $FLAG"
+assert_eq 0 "$(bold_flag_hits "**Fix a finding on this branch first**: typing $FLAG after the numbers is the human's")" "self-test: the bold-span detector is silent on $FLAG outside a bold span"
+need "$(printf '%s\n%s\n' "$pm_menu" "$ff_menu" | grep -oE '\*\*[^*]+\*\*' || true)" "the menus' bold spans"
+assert_eq 0 "$(bold_flag_hits "$(printf '%s\n%s\n' "$pm_menu" "$ff_menu")")" "no bold span in either menu contains $FLAG"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
