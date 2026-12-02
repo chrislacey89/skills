@@ -17,9 +17,21 @@
 # a check was missing by construction, which is the measure the entry
 # condition for an acting review loop asks for (chrislacey89/skills#190).
 #
-# The assertions EXTRACT the vocabulary from both skill files and compare
-# them, rather than restating it here; a list in this file would be a fourth
-# copy of the thing under test.
+# WHAT IT PINS, each side extracted from the real files rather than restated
+# here (a list in this file would be a fourth copy of the thing under test):
+#   1. /fix-findings' outcome table against the words /pre-merge accepts, both
+#      directions, and each word against its use elsewhere in /fix-findings.
+#   2. The outcome line's six cells against the columns of /pre-merge's block
+#      template, and that template's example outcome against the table.
+#   3. state-backend.md's table has the block's row, its row count matches the
+#      sentence that counts it, and the two skills cite that section.
+#   4. test-guest-footprint.sh carries the block's heading in its marker set.
+#
+# NOT PINNED: who writes the block, what /pre-merge prints when the lines were
+# not handed over, and what § Handoff's menu says about them. Each is a
+# property of what prose instructs, which a phrase match stays green over when
+# the rule is inverted — see
+# docs/solutions/testing-patterns/prose-contract-tests-are-restated-claims-2026-08-27.md.
 
 set -euo pipefail
 
@@ -81,7 +93,7 @@ anchor='one of the words `/fix-findings` Step 3 defines'
 pm_line="$(grep -F -- "$anchor" "$PM" || true)"
 assert_eq 1 "$([ -n "$pm_line" ] && echo 1 || echo 0)" "/pre-merge names the words it accepts"
 pm_vocab="$(printf '%s\n' "$pm_line" | awk -v a="$anchor" '{
-    s = substr($0, index($0, a) + length(a)); s = substr(s, index(s, "— ") + 4); s = substr(s, 1, index(s, " —") - 1);
+    s = substr($0, index($0, a) + length(a)); s = substr(s, index(s, "— ") + length("— ")); s = substr(s, 1, index(s, " —") - 1);
     while (match(s, /`[^`]+`/)) { print substr(s, RSTART + 1, RLENGTH - 2); s = substr(s, RSTART + RLENGTH) }
 }')"
 assert_eq "$(sort <<<"$ff_vocab")" "$(sort <<<"$pm_vocab")" "/pre-merge accepts exactly the words /fix-findings defines"
@@ -124,20 +136,6 @@ assert_contains "$pm_para" "$SECTION" "/pre-merge's block paragraph cites § $SE
 # shellcheck disable=SC2016  # the backticks are markdown being matched, not a command substitution
 sb_para="$(grep -F -- '`/fix-findings` records each fix run' "$SB" || true)"
 assert_contains "$sb_para" "$HEADING" "the fix-run paragraph says where a finding's outcome is recorded"
-
-# -----------------------------------------------------------------------------
-section "who writes it, and what happens when nobody can"
-
-assert_contains "$(tr '\n' ' ' <"$FF" | tr -s ' ')" "It produces no stamp, no PR edit, and no merge." "/fix-findings still produces no PR edit"
-assert_contains "$pm_para" "were not handed over" "/pre-merge says what it prints when the lines were not handed over"
-assert_contains "$pm_para" "Never rebuild them from commit messages or memory" "/pre-merge never reconstructs a round's outcomes"
-assert_contains "$pm_para" "no skill gates on it" "/pre-merge says nothing reads the block"
-assert_contains "$pm_para" "earlier rows are never rewritten" "rows are appended, never rewritten"
-ff_handoff="$(awk '/^## Handoff/ { on = 1 } on { print }' "$FF" | tr '\n' ' ' | tr -s ' ')"
-assert_contains "$ff_handoff" "outcome lines" "/fix-findings § Handoff hands the outcome lines to the re-run"
-assert_contains "$ff_handoff" "recorded only by a re-run in this session" "the menu says Stop here leaves this round's lines unrecorded"
-why="$(awk '/^#### Why the loop does not fix/ { on = 1; next } on && /^#### / { exit } on { print }' "$PM")"
-assert_contains "$why" "$HEADING" "§ Why the loop does not fix points at the block"
 
 # -----------------------------------------------------------------------------
 section "a guest repo never gets the block on its PR"
