@@ -118,6 +118,9 @@ jobs:
       - name: Run fix-round outcomes contract suite
         run: bash scripts/test-fix-round-outcomes.sh
 
+      - name: Run fix-loop stop contract suite
+        run: bash scripts/test-fix-loop-stop.sh
+
       - name: Run bare pack-reference suite
         run: bash scripts/test-bare-pack-refs.sh
 

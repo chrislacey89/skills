@@ -49,11 +49,14 @@ the cost is its `description` in every session's context window (`CLAUDE.md`
 invoke it without finding numbers a human named in this session (or the word
 `all`, which § Inputs defines). A model that
 picks the numbers itself has selected findings, which is the first thing this
-skill is not.
+skill is not. The one exception is rounds 2 and 3 of § Unattended rounds,
+which the human starts by typing `--rounds` with round 1's numbers; that
+section states what those rounds may take.
 
 Do **not** enter it to decide what to fix, to review a diff (that is
 `/pre-merge`), to merge (that is `/closeout`), or on an AFK run — there is no
-human to dispose of findings, so there is no valid input.
+human to dispose of findings, so there is no valid input. That holds for
+`--rounds` too: only a human who has read the review can type it.
 
 ## What this skill is NOT
 
@@ -62,6 +65,9 @@ human to dispose of findings, so there is no valid input.
   one it noticed on the way. chrislacey89/skills#190 draws that line deliberately: disposition is
   the human's. If a finding you were handed looks wrong, the fixer reports it
   **refuted** with evidence and stops — it does not decide the finding away.
+  The one exception is § Unattended rounds: under a rule the human chose by
+  typing `--rounds` after reading a review, rounds 2 and 3 take the Concerns a
+  re-review raised that the tree supported, and nothing else.
 - **It does not stamp.** `/pre-merge` is the only writer of the
   `<!-- reviewed-at: … -->` marker, and this skill's commits deliberately move
   the head *past* the stamp. That divergence is the mechanism working, and the
@@ -71,6 +77,8 @@ human to dispose of findings, so there is no valid input.
 - **It does not re-fix.** One fixer pass and one breaker pass per finding, then
   stop. A surviving mutation is reported to the human, never fed back to the
   fixer. If the human wants another round they invoke `/fix-findings` again.
+  Under § Unattended rounds the next round starts without them, and it takes
+  only Concerns the re-review raised, never a `survived` verdict.
 - **It does not review the branch.** It touches only what the chosen findings
   name. The `/pre-merge` re-run is the review.
 
@@ -83,6 +91,10 @@ human to dispose of findings, so there is no valid input.
   through "Other" in `/pre-merge`'s follow-up. It names every open finding:
   exactly the set that follow-up lists as options, and nothing else. This skill
   never offers it or proposes a set; the word is the human's.
+- **`--rounds`**, optional, typed by the human after the numbers or `all`
+  (`/fix-findings all --rounds`). It starts § Unattended rounds, which says
+  where it is available and what rounds 2 and 3 take in place of numbers the
+  human named.
 - **The findings themselves.** In author-mode they are terminal output from the
   `/pre-merge` run still in this session. If that session is gone, read the
   `## Review Disposition Ledger` loop-mode wrote for exactly this case, where
@@ -543,7 +555,9 @@ paths, so the `/pre-merge` re-run reads the decision. If the revert of the
 revert does not apply cleanly, because a later fix changed the same lines, run
 `git revert --abort`, leave the finding `blocked: needs decision`, and say
 why. On **no**, the finding
-stays `blocked: needs decision` and goes to § Handoff's menu. If the block
+stays `blocked: needs decision` and goes to § Handoff's menu. Under § Unattended
+rounds the question is not asked: the fix stays reverted and the finding waits
+on the human. If the block
 aborts it gave no verdict: relay the line, and spawn no breaker until a run of
 it has given one.
 
@@ -928,7 +942,8 @@ by a fresh fixer each, under the same cap: Steps 1 and 2 as written, one
 finding per site, under this run's id, then their blocks join this report,
 with item 5's full run made again after the last of them. The
 question is asked once in a run, so a sibling an added site's fixer reports is
-listed and left for the next review.
+listed and left for the next review. Under § Unattended rounds it is not asked
+at all: every sibling is listed and left for the review.
 
 The archived SHA is on the breaker's line because it is the one thing that says
 what the verdict is *about*. By the time the round's report prints, `HEAD` has
@@ -1114,6 +1129,107 @@ is removed. With no concurrent editor of any kind, Step 3's reconciliation is
 exact: any unexplained dirty path after a breaker reports is an escape, full
 stop.
 
+## Unattended rounds
+
+**An opt-in exception to the rule that this skill does not select findings.**
+After the human has read a `/pre-merge` author-mode review in this session,
+they may add `--rounds` to the round-1 findings they name:
+`/fix-findings all --rounds`, `/fix-findings 1 3 --rounds`, or the same words
+through "Other" in `/pre-merge`'s which-findings follow-up. The fix round, the
+`/pre-merge` re-run, and up to two more fix rounds then run without stopping
+to ask. The flag is the human's to type: it is never an option in a menu,
+never pre-selected, never recommended, and no skill starts it on its own. It
+is not `--loop`, which keeps its meaning. It is not available for threads
+from `/respond-to-review`, with no `/pre-merge` author-mode review in this
+session, or on a run that starts with nobody present: named there, say so and
+stop before any fixer starts.
+
+**What each round fixes.** Round 1 fixes exactly the findings the human
+named, as any run does. Rounds 2 and 3 fix every Concern the preceding
+re-review raised that `/pre-merge` Phase 4's check marked **Supported by the
+tree**, and nothing else; `/pre-merge` § Handoff invokes this skill with
+those Concerns' numbers and `--rounds`. A Concern the check could neither
+confirm nor refute waits on the human. A refuted one is not a finding.
+Suggestions and Observations are listed and never fixed by the mode. A
+Concern from the first review that the human did not name in round 1 stays
+open: the human chose not to name it. This is the whole of the selection the
+exception allows. The rule is the human's, chosen after reading a review; the
+tier is the reviewers', never re-ranked or reconciled; and the model adds no
+finding of its own.
+
+**Between rounds nothing is asked.** After every round that made a commit,
+unless its full run ends the mode (below), the `/pre-merge` re-run starts,
+whether or not something waits on the human, and § Handoff's menu is not
+asked. While the mode runs, three other questions are not asked
+either: the wider-change question (Step 1's footprint check),
+the sibling question (Step 3), and `/pre-merge`'s next-step menu. What would
+have been asked is recorded as waiting on the human, with its reason, in
+Step 3's report and in the readout at the end:
+
+- a fix the footprint check reported `blocked: needs decision`, which stays
+  reverted;
+- a prose claim that needs wording the human supplies: a
+  `blocked: carries an instruction`, `rejected: carries an instruction` or
+  `rejected: reworded` finding;
+- a finding whose remedy is a change to the spec (the PRD or the slice), which
+  its fixer reports `blocked`, and any other `blocked` finding;
+- a `survived` or `not-run` breaker verdict.
+
+Sibling sites a fixer reported are listed and left for the review. None of
+them stops the mode: the rest of the round goes on, and the re-run starts.
+
+Two kinds of round end the mode here, before any re-run. A round that made no
+commit, every finding refuted or waiting, ends it with no re-run. Its outcome
+lines are listed in the readout; they are on record only if a later
+`/pre-merge` run in this session is handed them, as § Handoff's paragraph on
+a round that made no commit says, and the mode starts no such run. A round
+whose item 5's full run after the last fixer meets either of the two sentences
+about the full run in § Handoff's paragraph that starts the re-run without
+asking ends it too: no re-run and no further round, because nothing is fixed
+on top of that run. That round's findings are listed as waiting on the human,
+with the full run's result as the reason.
+
+**Who prints the readout.** Its content is defined once, in `/pre-merge`
+§ Handoff, and it is printed once, by whichever skill the mode ends in. When
+the mode ends here, in the two cases just above, this skill prints that
+readout after Step 3's report, then asks § Handoff's menu as § Handoff says
+for that round. When the mode ends after a re-review, `/pre-merge` § Handoff
+prints it.
+
+**The cap is three fix rounds**, counted by § Handoff's round-count block:
+the `ROUNDS` it sets from the `Fix-Findings-Run:` lines or the sidecar's
+fix-run records. So the count survives a restart and includes the rounds the
+branch had before the mode started. When `ROUNDS` is 3 or more after a
+round that did not end the mode above, that round is still followed by its
+`/pre-merge` re-run, and after that
+re-run `/pre-merge` § Handoff starts no further round and prints the readout. Round 1 is the human's and runs
+whatever the count. No stop rule compares one round's count of findings with
+another's.
+
+**It ends** when a re-review raises no supported Concern, or at the cap, and
+before a re-run in the two cases above. After a re-review, `/pre-merge`
+§ Handoff then prints the readout and the usual next-step menu. The mode
+never merges, never stamps except through `/pre-merge`'s ordinary
+stamp, and never opens `/closeout`.
+
+**Reviewer briefs never mention the mode**, its flag, or that further rounds
+may follow: a reviewer that knows a loop is running can find less. The
+re-run's brief is the one `/pre-merge` Phase 1 step 4 states for any delta
+re-run, unchanged.
+
+**The mode lives in the session.** A new session does not resume it: the
+human names `--rounds` again, and the round count still applies.
+
+**What does not change.** Unchanged: one fixer pass and one breaker pass per
+finding, and a `survived` verdict is never re-fixed; the footprint check;
+reviewers' tiers, never re-ranked or reconciled; `/pre-merge --loop`, which
+still records and never fixes; Step 3's outcome lines, printed for every
+round and recorded as `## Fix Round Outcomes` rows only by a `/pre-merge` run
+that is handed them (its *Record a fix round's outcomes* step), as each re-run
+the mode starts is; and every run that does not name `--rounds`. Why the pack otherwise keeps the model
+from selecting findings, and what this exception has not shown, is
+`/pre-merge` Phase 5 § *Why the loop does not fix*.
+
 ## Handoff
 
 - **Expected input:** the finding numbers a human chose from a `/pre-merge`
@@ -1183,7 +1299,10 @@ not `refuted`; item 5's full run after the last fixer exited 0; no breaker
 verdict is `survived` or `not-run`; and none of the run-specific follow-ups
 below applies. When that full run did not exit 0, ask the menu. When the runner
 printed a count of tests or suites and it is zero, ask the menu. In every other
-case, ask the menu as follows.
+case, ask the menu as follows. Under § Unattended rounds this menu is not asked
+after a round that made a commit unless one of the two sentences about the full
+run just above applies; the re-run starts instead, and that section says what
+is recorded and where the mode ends.
 
 **Below two rounds**, recommended option first: **→ Re-run `/pre-merge`
 (recommended — review the fixes and re-stamp)**, **Fix another finding —
