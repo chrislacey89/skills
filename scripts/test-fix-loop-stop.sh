@@ -101,7 +101,7 @@ need "$cap_word" "the mode's cap"
 cap="$(word_num "$cap_word")"
 # shellcheck disable=SC2016  # the backticks are markdown being matched, not a command substitution
 assert_eq "$cap" "$(grep -oE '`ROUNDS` is [0-9]+ or more' <<<"$mode" | awk '{ print $3 }')" "the ROUNDS threshold the mode tests is its cap ($cap)"
-assert_eq "$cap" "$(word_num "$(grep -oE 'the round count that section reads is below [a-z]+' <<<"$end_para" | awk '{ print $NF }')")" "/pre-merge's end rule starts a round only below the same cap"
+assert_eq "$cap" "$(word_num "$(grep -oE 'outcome lines is below [a-z]+' <<<"$end_para" | awk '{ print $NF }')")" "/pre-merge's end rule starts a round only below the same cap"
 assert_eq "$cap" "$(grep -oE 'ended after round [0-9]+, the cap' <<<"$example" | awk '{ print $4 }' | tr -d ',')" "/pre-merge's readout example ends at the same cap"
 assert_eq "$cap" "$(word_num "$(grep -oE 'for at most [a-z]+ fix rounds' <<<"$why" | awk '{ print $4 }')")" "§ Why the loop does not fix states the same cap"
 rounds_n="$(for f in "$FF" "$PM" "$CM" "$RM" "$SO"; do fold "$f"; printf '\n'; done | grep -oE 'rounds 2 and [0-9]+' | awk '{ print $4 }' | sort -u)"

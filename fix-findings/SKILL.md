@@ -1136,20 +1136,23 @@ After the human has read a `/pre-merge` author-mode review in this session,
 they may add `--rounds` to the round-1 findings they name:
 `/fix-findings all --rounds`, `/fix-findings 1 3 --rounds`, or the same words
 through "Other" in `/pre-merge`'s which-findings follow-up. The fix round, the
-`/pre-merge` re-run, and up to two more fix rounds then run without stopping
-to ask. The flag is the human's to type: it is never an option in a menu,
-never pre-selected, never recommended, and no skill starts it on its own. It
-is not `--loop`, which keeps its meaning. It is not available for threads
-from `/respond-to-review`, with no `/pre-merge` author-mode review in this
-session, or on a run that starts with nobody present: named there, say so and
-stop before any fixer starts.
+`/pre-merge` re-run, and the further fix rounds the cap allows then run
+without stopping to ask. The flag is the human's to type: it is never an
+option in a menu, never pre-selected, never recommended, and no skill starts
+it on its own. It is not `--loop`, which keeps its meaning. It is not
+available for threads from `/respond-to-review`, with no `/pre-merge`
+author-mode review in this session, or on a run that starts with nobody
+present: named there, say so and stop before any fixer starts.
 
 **What each round fixes.** Round 1 fixes exactly the findings the human
 named, as any run does. Rounds 2 and 3 fix every Concern the preceding
 re-review raised that `/pre-merge` Phase 4's check marked **Supported by the
-tree**, and nothing else; `/pre-merge` § Handoff invokes this skill with
-those Concerns' numbers and `--rounds`. A Concern the check could neither
-confirm nor refute waits on the human. A refuted one is not a finding.
+tree**, and no other finding; `/pre-merge` § Handoff invokes this skill with
+the inputs it hands round 1, those Concerns' numbers in place of the human's,
+and `--rounds`. A Concern the check could neither confirm nor refute waits on
+the human. A refuted one is not a finding. A Concern from a controller-owned
+dimension is exempt from that check, so it carries none of its three labels:
+the mode does not take it, and it stays open for the human.
 Suggestions and Observations are listed and never fixed by the mode. A
 Concern from the first review that the human did not name in round 1 stays
 open: the human chose not to name it. This is the whole of the selection the
@@ -1160,11 +1163,13 @@ finding of its own.
 **Between rounds nothing is asked.** After every round that made a commit,
 unless its full run ends the mode (below), the `/pre-merge` re-run starts,
 whether or not something waits on the human, and § Handoff's menu is not
-asked. While the mode runs, three other questions are not asked
-either: the wider-change question (Step 1's footprint check),
-the sibling question (Step 3), and `/pre-merge`'s next-step menu. What would
-have been asked is recorded as waiting on the human, with its reason, in
-Step 3's report and in the readout at the end:
+asked. § Handoff's round-count block still runs at the end of every round:
+print the `ROUNDS` it sets, and hand that number to the re-run with the
+breaker verdicts and outcome lines. While the mode runs, three other
+questions are not asked either: the wider-change question (Step 1's
+footprint check), the sibling question (Step 3), and `/pre-merge`'s next-step
+menu. What would have been asked is recorded as waiting on the human, with
+its reason, in Step 3's report and in the readout at the end:
 
 - a fix the footprint check reported `blocked: needs decision`, which stays
   reverted;
@@ -1202,9 +1207,10 @@ fix-run records. So the count survives a restart and includes the rounds the
 branch had before the mode started. When `ROUNDS` is 3 or more after a
 round that did not end the mode above, that round is still followed by its
 `/pre-merge` re-run, and after that
-re-run `/pre-merge` § Handoff starts no further round and prints the readout. Round 1 is the human's and runs
-whatever the count. No stop rule compares one round's count of findings with
-another's.
+re-run `/pre-merge` § Handoff starts no further round and prints the readout.
+It applies the cap to the `ROUNDS` handed to it, never to a count it
+remembers. Round 1 is the human's and runs whatever the count. No stop rule
+compares one round's count of findings with another's.
 
 **It ends** when a re-review raises no supported Concern, or at the cap, and
 before a re-run in the two cases above. After a re-review, `/pre-merge`
@@ -1251,9 +1257,10 @@ from selecting findings, and what this exception has not shown, is
   dimensions on that delta with the tree readable around it, and replaces the
   existing stamp at the new head. Hand it the breaker verdicts as evidence, the
   finding numbers each commit closes, and Step 3's outcome lines, which it
-  records (`pre-merge/SKILL.md` Phase 4). There is no range to hand it: it
-  derives the range from the stamp, and falls back to the whole branch in the
-  four states `pre-merge/SKILL.md` Phase 1 step 4 names. Then
+  records (`pre-merge/SKILL.md` Phase 4). Under § Unattended rounds, hand it
+  the `ROUNDS` the round-count block below set as well. There is no range to
+  hand it: it derives the range from the stamp, and falls back to the whole
+  branch in the four states `pre-merge/SKILL.md` Phase 1 step 4 names. Then
   `/compound` if a lesson emerged — which commits onto the branch and hands
   back for a second re-run over that commit, on the same stamp mechanism — and
   then `/closeout`.
