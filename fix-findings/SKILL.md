@@ -954,8 +954,9 @@ which records them where [references/state-backend.md](references/state-backend.
 `<claim>` is the finding's claim in one line, named in domain terms so the row
 reads cold, with any `|` written as `/`. `<commit>` is the first SHA the
 block's heading names (the fix commit, or the leftover `fixup!` commit), or
-`none`. `<breaker>` is the breaker verdict's first word (`killed`, `survived`,
-`not-run`, `not-applicable`), or `none` when no breaker was spawned.
+`none`. `<breaker>` is the first word of the block's `breaker:` line
+(`killed`, `survived`, `not-run`, `not-applicable`, or `none`), so it is `none`
+only when that line itself reads `none`.
 `<outcome>` is exactly one of these words:
 
 | Outcome | The finding's block reads |
@@ -1168,20 +1169,35 @@ this branch, and the range from `base-ref` otherwise. Both arms count only
 what is in that range. Step 1's blame range is a different one, the range
 `/pre-merge`'s fold rebases, and Step 1's fixup-target block sets it.
 
+**After a round that made no commit, hand its outcome lines to `/pre-merge`'s
+*Record a fix round's outcomes* step (`pre-merge/SKILL.md` Phase 4) straight
+away, without asking**, and print one line saying so:
+`Recording this round's outcomes: it made no commit, so the stamp still names HEAD.`
+That step writes the rows with no review and no stamp write. A round that made
+no commit leaves the stamp at `HEAD`, and a re-run of `/pre-merge` from there
+re-reads the whole slice (`pre-merge/SKILL.md` Phase 1 step 4). Then ask the
+menu. **Below two rounds** it keeps its three options, none marked
+recommended, in this order: **Stop here — no commit was made; the stamp still
+names `HEAD`, so the branch is as it was reviewed**, **Fix another finding —
+`/fix-findings <numbers>`**, **Re-run `/pre-merge` — it reviews the whole slice
+again, because there is no delta**.
+
 **Below two rounds, when nothing in the round needs a decision, start the
 `/pre-merge` re-run without asking the menu**, and print one line saying so:
-`Re-running /pre-merge: every finding in this round ended fixed or refuted.`
-Nothing needs a decision when every finding in the round ended `fixed` or
-`refuted` and at least one ended `fixed`, no breaker verdict is `survived` or
-`not-run`, and none of the run-specific follow-ups below applies. A round in
-which every finding was `refuted` made no commit, so there is nothing for a
-re-run to read. In every other case, ask the menu as follows.
+`Re-running /pre-merge: no finding in this round needs a decision.`
+Nothing needs a decision when every finding's outcome in Step 3's outcome
+table is `fixed`, `fixed, widened by human`, or `refuted`, and at least one is
+not `refuted`; item 5's full run after the last fixer exited 0; no breaker
+verdict is `survived` or `not-run`; and none of the run-specific follow-ups
+below applies. When that full run did not exit 0, ask the menu. In every other
+case, ask the menu as follows.
 
-**Below two rounds**, recommended option first: **→ Re-run `/pre-merge`
+**Below two rounds, after a round that made a commit**, recommended option
+first: **→ Re-run `/pre-merge`
 (recommended — review the fixes and re-stamp)**, **Fix another finding —
 `/fix-findings <numbers>`**, **Stop here — leave the fixes unreviewed on the
-branch**; Stop here's description says this round's outcome lines are
-recorded only by a re-run in this session. **At two or more**, this branch has already been through a fix round
+branch**; Stop here's description says that this round made a commit, so its
+outcome lines are recorded only by a re-run in this session. **At two or more**, this branch has already been through a fix round
 and a re-review, and across three repos the third round found a new
 contradiction more often than it closed one (chrislacey89/skills#347 — chrislacey89/skills#345 counted its own
 rounds to five before deleting the rule it was patching). Lead with **→ Hand
