@@ -21,8 +21,11 @@
 # here (a list in this file would be a fourth copy of the thing under test):
 #   1. /fix-findings' outcome table against the words /pre-merge accepts, both
 #      directions, and each word against its use elsewhere in /fix-findings.
-#   2. The outcome line's six cells against the columns of /pre-merge's block
+#   2. The outcome line's seven cells against the columns of /pre-merge's block
 #      template, and that template's example outcome against the table.
+#   2a. The two `Chosen by` values /fix-findings defines against the two
+#      /pre-merge accepts, both directions, and the template's example rows
+#      against them.
 #   3. state-backend.md's table has the block's row, its row count matches the
 #      sentence that counts it, and the two skills cite that section.
 #   4. test-guest-footprint.sh carries the block's heading in its marker set.
@@ -95,18 +98,44 @@ assert_eq "$(sort <<<"$ff_vocab")" "$(sort <<<"$pm_vocab")" "/pre-merge accepts 
 # -----------------------------------------------------------------------------
 section "the line's shape"
 
-# The shape line: six cells, written once, in /fix-findings.
+# The shape line: seven cells, written once, in /fix-findings.
 shape="$(grep -E '^\| <run id> \| <n> \| ' "$FF" || true)"
 assert_eq 1 "$(grep -c . <<<"$shape" || true)" "/fix-findings states the line's shape once"
 cells() { awk -F'|' '{ print NF - 2 }' <<<"$1"; }
-assert_eq 6 "$(cells "$shape")" "the shape has six cells: run, finding, claim, outcome, commit, breaker"
+assert_eq 7 "$(cells "$shape")" "the shape has seven cells: run, finding, claim, outcome, commit, breaker, chosen by"
 
-# /pre-merge's block template has the same six columns, under the heading.
+# /pre-merge's block template has the same seven columns, under the heading.
 pm_header="$(awk -v h="$HEADING" '$0 == h { on = 1; next } on && /^\| / { print; exit }' "$PM")"
-assert_eq 6 "$(cells "$pm_header")" "/pre-merge's block template has six columns"
+assert_eq "$(cells "$shape")" "$(cells "$pm_header")" "/pre-merge's block template has as many columns as the line has cells"
 pm_row="$(awk -v h="$HEADING" '$0 == h { on = 1; next } on && /^\|---/ { getline; print; exit }' "$PM")"
 pm_row_outcome="$(awk -F'|' '{ v = $5; gsub(/^ +| +$/, "", v); print v }' <<<"$pm_row")"
 assert_eq 1 "$(grep -cxF -- "$pm_row_outcome" <<<"$ff_vocab" || true)" "/pre-merge's example row uses an outcome word ('$pm_row_outcome')"
+
+# -----------------------------------------------------------------------------
+section "the Chosen by values"
+
+# /fix-findings: the backticked values in the sentence that defines the cell,
+# less the flag it names. /pre-merge: the backticked values between the two
+# em-dashes after its anchor, read as the outcome words are.
+# shellcheck disable=SC2016  # the backticks are markdown being matched, not a command substitution
+ff_chosen="$(tr '\n' ' ' <"$FF" | tr -s ' ' | awk -v a='`<chosen by>` is ' -v b='`<outcome>` is exactly' '{
+    i = index($0, a); if (!i) exit
+    s = substr($0, i + length(a)); s = substr(s, 1, index(s, b) - 1)
+    while (match(s, /`[^`]+`/)) { v = substr(s, RSTART + 1, RLENGTH - 2); if (v !~ /^-/) print v; s = substr(s, RSTART + RLENGTH) }
+}' | sort -u)"
+assert_eq 2 "$(grep -c . <<<"$ff_chosen" || true)" "/fix-findings defines two Chosen by values"
+# shellcheck disable=SC2016
+c_anchor='chosen-by cell is one of the two values that step defines'
+pm_chosen="$(printf '%s\n' "$pm_line" | awk -v a="$c_anchor" '{
+    i = index($0, a); if (!i) exit
+    s = substr($0, i + length(a)); s = substr(s, index(s, "— ") + length("— ")); s = substr(s, 1, index(s, " —") - 1);
+    while (match(s, /`[^`]+`/)) { print substr(s, RSTART + 1, RLENGTH - 2); s = substr(s, RSTART + RLENGTH) }
+}' | sort -u)"
+assert_eq 1 "$([ -n "$pm_chosen" ] && echo 1 || echo 0)" "/pre-merge names the Chosen by values it accepts"
+assert_eq "$ff_chosen" "$pm_chosen" "/pre-merge accepts exactly the Chosen by values /fix-findings defines"
+pm_rows_chosen="$(awk -v h="$HEADING" '$0 == h { on = 1; next } on && /^\|---/ { rows = 1; next } rows && /^\|/ { n = split($0, c, "|"); v = c[n - 1]; gsub(/^ +| +$/, "", v); print v; next } rows { exit }' "$PM" | sort -u)"
+assert_eq 1 "$([ -n "$pm_rows_chosen" ] && echo 1 || echo 0)" "/pre-merge's example rows have a Chosen by cell to check"
+assert_eq "" "$(comm -23 <(printf '%s\n' "$pm_rows_chosen") <(printf '%s\n' "$ff_chosen"))" "/pre-merge's example rows use only Chosen by values ($(tr '\n' ',' <<<"$pm_rows_chosen" | sed 's/,$//'))"
 
 # -----------------------------------------------------------------------------
 section "where the block lives"
