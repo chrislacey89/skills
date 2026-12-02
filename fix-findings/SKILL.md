@@ -1169,18 +1169,13 @@ this branch, and the range from `base-ref` otherwise. Both arms count only
 what is in that range. Step 1's blame range is a different one, the range
 `/pre-merge`'s fold rebases, and Step 1's fixup-target block sets it.
 
-**After a round that made no commit, hand its outcome lines to `/pre-merge`'s
-*Record a fix round's outcomes* step (`pre-merge/SKILL.md` Phase 4) straight
-away, without asking**, and print one line saying so:
-`Recording this round's outcomes: it made no commit, so the stamp still names HEAD.`
-That step writes the rows with no review and no stamp write. A round that made
-no commit leaves the stamp at `HEAD`, and a re-run of `/pre-merge` from there
-re-reads the whole slice (`pre-merge/SKILL.md` Phase 1 step 4). Then ask the
-menu. **Below two rounds** it keeps its three options, none marked
-recommended, in this order: **Stop here — no commit was made; the stamp still
-names `HEAD`, so the branch is as it was reviewed**, **Fix another finding —
-`/fix-findings <numbers>`**, **Re-run `/pre-merge` — it reviews the whole slice
-again, because there is no delta**.
+**A round that made no commit did not move `HEAD`.** Its outcome lines are
+recorded only if a `/pre-merge` run in this session is handed them, and when
+the stamp already names `HEAD`, that run re-reads the whole slice
+(`pre-merge/SKILL.md` Phase 1 step 4). After such a round the menu is asked as
+the following paragraphs say, with two changes at any round count: no option
+that re-runs `/pre-merge` is marked recommended, and that option's description
+says the round made no commit, so there are no fix commits to review.
 
 **Below two rounds, when nothing in the round needs a decision, start the
 `/pre-merge` re-run without asking the menu**, and print one line saying so:
@@ -1192,12 +1187,11 @@ verdict is `survived` or `not-run`; and none of the run-specific follow-ups
 below applies. When that full run did not exit 0, ask the menu. In every other
 case, ask the menu as follows.
 
-**Below two rounds, after a round that made a commit**, recommended option
-first: **→ Re-run `/pre-merge`
+**Below two rounds**, recommended option first: **→ Re-run `/pre-merge`
 (recommended — review the fixes and re-stamp)**, **Fix another finding —
 `/fix-findings <numbers>`**, **Stop here — leave the fixes unreviewed on the
-branch**; Stop here's description says that this round made a commit, so its
-outcome lines are recorded only by a re-run in this session. **At two or more**, this branch has already been through a fix round
+branch**; Stop here's description says this round's outcome lines are recorded
+only by a `/pre-merge` run in this session that is handed them. **At two or more**, this branch has already been through a fix round
 and a re-review, and across three repos the third round found a new
 contradiction more often than it closed one (chrislacey89/skills#347 — chrislacey89/skills#345 counted its own
 rounds to five before deleting the rule it was patching). Lead with **→ Hand
@@ -1214,7 +1208,9 @@ N**. Include one when Step 1 rejected a fix as `carries an instruction`:
 would have removed. The platform's free-text "Other" option is the escape hatch — don't add
 one.
 
-Print the runtime handoff line either way:
+After a round that made no commit there are no fix commits to hand over, so the
+runtime handoff line is not printed. After any other round, print it whichever
+option is chosen:
 
 ```
 **Next session:** /pre-merge
