@@ -336,6 +336,10 @@ jobs:
       - name: Run copy dependencies suite
         run: bash scripts/test-copy-dependencies.sh
 
+      # The unattended rounds' cap: runs /fix-findings' round-count block under bash and zsh against a fixture branch, so it sits after the zsh install.
+      - name: Run fix-loop stop contract suite
+        run: bash scripts/test-fix-loop-stop.sh
+
       # #586: /walk-commits given a work item walks that slice's range from
       # sidecar.sh range; run on a two-slice branch under bash and zsh.
       - name: Run walk-commits range suite
