@@ -1172,10 +1172,7 @@ what is in that range. Step 1's blame range is a different one, the range
 **A round that made no commit did not move `HEAD`.** Its outcome lines are
 recorded only if a `/pre-merge` run in this session is handed them, and when
 the stamp already names `HEAD`, that run re-reads the whole slice
-(`pre-merge/SKILL.md` Phase 1 step 4). After such a round the menu is asked as
-the following paragraphs say, with two changes at any round count: no option
-that re-runs `/pre-merge` is marked recommended, and that option's description
-says the round made no commit, so there are no fix commits to review.
+(`pre-merge/SKILL.md` Phase 1 step 4).
 
 **Below two rounds, when nothing in the round needs a decision, start the
 `/pre-merge` re-run without asking the menu**, and print one line saying so:
@@ -1209,9 +1206,7 @@ N**. Include one when Step 1 rejected a fix as `carries an instruction`:
 would have removed. The platform's free-text "Other" option is the escape hatch — don't add
 one.
 
-After a round that made no commit there are no fix commits to hand over, so the
-runtime handoff line is not printed. After any other round, print it whichever
-option is chosen:
+Print the runtime handoff line either way:
 
 ```
 **Next session:** /pre-merge
