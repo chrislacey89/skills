@@ -123,7 +123,7 @@ fi
 skip="$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped"
 skip_counts=0
 if [ -f "$skip" ]; then
-  skip_field() { sed -n "s/^$1=//p" "$skip" | sed 's/[[:space:]]*$//'; }
+  skip_field() { sed -n "s/^${1}=//p" "$skip" | sed 's/[[:space:]]*$//'; }
   if branch_now=$(git -C "$CLAUDE_PROJECT_DIR" branch --show-current 2>/dev/null) \
     && [ -n "$(skip_field reason | tr -d '[:space:]')" ] \
     && [ "$(grep -c '^branch=' "$skip")" -eq 1 ] \
