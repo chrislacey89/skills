@@ -493,44 +493,12 @@ end any `fixed`, prose or not:
 
 **Compare the fix's footprint with the finding's before any breaker runs.** Do
 it first, on every `fixed`, while the fix commit is still `HEAD`. Give the
-block the paths the finding's own text names, never the paths the fixer
+check the paths the finding's own text names, never the paths the fixer
 reported. It reads the fix commit's file list:
 
 ```bash
 # Did this fix stay inside what its finding named?
-FIX_SHA="<the SHA the fixer reported>"
-NAMED="<each path the finding names, one per line>"
-fp_abort() { echo "footprint check aborted: ${1}" >&2; exit 1; }
-FULL=$(git rev-parse --verify -q "$FIX_SHA^{commit}") || fp_abort "$FIX_SHA is not a commit"
-[ "$FULL" = "$(git rev-parse HEAD)" ] || fp_abort "$FIX_SHA is not HEAD"
-CHANGES=$(git -c core.quotePath=false show --format= --no-renames --name-status HEAD) && [ -n "$CHANGES" ] \
-  || fp_abort "cannot read the paths $FIX_SHA changed"
-NUMSTAT=$(git -c core.quotePath=false show --format= --no-renames --numstat HEAD) \
-  || fp_abort "cannot read the lines $FIX_SHA removed"
-MANIFEST='(^|/)(package\.json|composer\.json|Cargo\.toml|go\.mod|Gemfile|pyproject\.toml|requirements[^/]*\.txt|pom\.xml|build\.gradle(\.kts)?|Package\.swift)$'
-LOCKFILE='\.lock(b|file)?$|(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum)$'
-SCHEMA='(^|/)(migrations?|migrate)/|(^|/)(schema|structure)\.[^./]+$|\.(prisma|schema\.json)$'
-TEST_NAME='(^|/)test[-_][^/]*$|[._-](test|spec)\.[^/]+$|[a-z]Test\.[A-Za-z]+$'
-TEST_FILE="(^|/)(tests?|specs?|__tests__)/|$TEST_NAME"
-OUTSIDE=$(printf '%s\n' "$CHANGES" | while IFS="$(printf '\t')" read -r KIND CHANGED; do
-  if printf '%s\n' "$CHANGED" | grep -qE "$MANIFEST|$LOCKFILE"; then echo "  dependency manifest or lockfile: $CHANGED"
-  elif printf '%s\n' "$CHANGED" | grep -qE "$SCHEMA"; then echo "  schema or migration: $CHANGED"
-  elif [ "$KIND" = A ]; then
-    printf '%s\n' "$CHANGED" | grep -qE "$TEST_FILE" || echo "  new non-test file: $CHANGED"
-  elif printf '%s\n' "$NAMED" | grep -qxF -- "$CHANGED"; then :
-  elif [ "$KIND" != D ] && printf '%s\n' "$CHANGED" | grep -qE "$TEST_NAME"; then
-    REMOVED=$(printf '%s\n' "$NUMSTAT" | CHANGED="$CHANGED" awk -F '\t' '$(3) == ENVIRON["CHANGED"] { print $(2) }')
-    [ "$REMOVED" = 0 ] || echo "  existing test changed, not only added to: $CHANGED"
-  else echo "  not named by the finding: $CHANGED"
-  fi
-done)
-git show --stat --format= HEAD
-if [ -n "$OUTSIDE" ]; then
-  echo "footprint: blocked: needs decision"
-  printf '%s\n' "$OUTSIDE"
-else
-  echo "footprint: inside"
-fi
+bash "<this skill's directory>/scripts/footprint.sh" "<the SHA the fixer reported>" "<each path the finding names, one quoted argument each>"
 ```
 
 A changed path the finding did not name, a new non-test file, a schema or
@@ -544,11 +512,11 @@ existing file whose name is not a test file's, such as a helper or data file
 under a test directory, is outside. One whose lines the fix removes or
 rewrites, or that the fix deletes, is outside. A path the finding names is
 inside, test file or not, unless it is a new non-test file, a schema or
-migration file, or a dependency manifest or lockfile. The block decides the path checks from file names, and knows only
+migration file, or a dependency manifest or lockfile. [scripts/footprint.sh](scripts/footprint.sh) decides the path checks from file names, and knows only
 the names written in it. **Whether the fix changed a user-visible string is
-your judgment**: read the diff, because no file name says so and the block can
+your judgment**: read the diff, because no file name says so and the script can
 print `footprint: inside` over one. The same read catches a schema, manifest
-or lockfile under a name the block does not know.
+or lockfile under a name the script does not know.
 
 When the fix is outside, revert the commit with `git revert --no-edit HEAD`
 (never a reset), spawn no breaker, report the finding as
@@ -570,7 +538,7 @@ revert does not apply cleanly, because a later fix changed the same lines, run
 why. On **no**, the finding
 stays `blocked: needs decision` and goes to § Handoff's menu. Under § Unattended
 rounds the question is not asked: the fix stays reverted and the finding waits
-on the human. If the block
+on the human. If the script
 aborts it gave no verdict: relay the line, and spawn no breaker until a run of
 it has given one.
 

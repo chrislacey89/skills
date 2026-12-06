@@ -28,9 +28,11 @@
 #   3. A detector: no scanned line contains two or more of the kinds section's
 #      bullets as case-insensitive fixed strings.
 #
-#   4. Step 1's footprint block (#804), run as written under bash and zsh on
-#      planted fixes inside and outside their findings. A block that moves
-#      below Step 1, past the breaker, is not found and fails the suite.
+#   4. Step 1's footprint check (#804): the one-line call of
+#      fix-findings/scripts/footprint.sh that Step 1 carries, run as written
+#      under bash and zsh on planted fixes inside and outside their findings.
+#      A call that moves below Step 1, past the breaker, is not found and
+#      fails the suite, and so does a Step 1 that carries the mechanics again.
 #   5. Step 1's supplied-text block (#805), run as written under bash and zsh:
 #      a fix passes only as the parent file with that one sentence replaced.
 #   6. The fixer's numbered brief in Step 1, item by item: each rule that
@@ -655,18 +657,33 @@ else
 fi
 
 # ============================================================================
-section "6. The controller's footprint check, as written, under bash and zsh (#804)"
+section "6. The controller's footprint check, called as Step 1 writes it, under bash and zsh (#804)"
 # ============================================================================
 
 # FOOTPRINT_CHECK_HEAD is the first line of the fenced block this section runs.
+# The check's mechanics live in fix-findings/scripts/footprint.sh, and Step 1
+# carries only the one-line call. The call is what a controller copies, so it
+# is what runs here, under each shell, with its placeholders bound.
 FOOTPRINT_CHECK_HEAD="# Did this fix stay inside what its finding named?"
+footprint_script="$repo_root/fix-findings/scripts/footprint.sh"
+[ -f "$footprint_script" ] || fatal "not found: $footprint_script"
 footprint_block="$(extract_step1_block "$fix_findings_skill" "$FOOTPRINT_CHECK_HEAD")"
 [ -n "$footprint_block" ] || fatal "no \`\`\`bash block starting '$FOOTPRINT_CHECK_HEAD' found in Step 1 of $fix_findings_skill, above the breaker"
-footprint_sha_ph='FIX_SHA="<the SHA the fixer reported>"'
-footprint_named_ph='NAMED="<each path the finding names, one per line>"'
-for placeholder in "$footprint_sha_ph" "$footprint_named_ph"; do
-    grep -qxF -- "$placeholder" <<< "$footprint_block" || fatal "the footprint check no longer binds its input as: $placeholder"
+footprint_call="$(grep -vE '^[[:space:]]*(#|$)' <<< "$footprint_block" || true)"
+footprint_dir_ph="<this skill's directory>"
+footprint_sha_ph="<the SHA the fixer reported>"
+footprint_named_ph='"<each path the finding names, one quoted argument each>"'
+if [ "$(grep -c . <<< "$footprint_call")" -eq 1 ] && grep -qF -- "\"$footprint_dir_ph/scripts/footprint.sh\"" <<< "$footprint_call"; then
+    ok "Step 1 calls scripts/footprint.sh in one line and carries none of its mechanics"
+else
+    bad "Step 1's footprint block is not one call of scripts/footprint.sh" "$footprint_call"
+fi
+for placeholder in "$footprint_dir_ph" "\"$footprint_sha_ph\"" "$footprint_named_ph"; do
+    grep -qF -- "$placeholder" <<< "$footprint_call" || fatal "the footprint call no longer binds its input as: $placeholder"
 done
+
+# sq <text> — <text> as one single-quoted word, for bash and zsh alike.
+sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
 BLOCKED_LINE="footprint: blocked: needs decision"
 INSIDE_LINE="footprint: inside"
@@ -712,7 +729,7 @@ git -C "$fp_base" commit -q -m "footprint base"
 # output must also hold that exact line.
 FP_ALSO=
 footprint_case() {
-    local sh="$1" want="$2" label="$3" named="$4" work f sha script out rc=0
+    local sh="$1" want="$2" label="$3" named="$4" work f sha script out args rc=0
     shift 4
     work="$(mktemp -d "$fixture/fp.XXXXXX")"
     git clone -q "$fp_base" "$work/repo"
@@ -738,8 +755,11 @@ footprint_case() {
         printf 'later\n' > "$work/src/guard.ts"
         git -C "$work" commit -q -am later
     fi
-    script="${footprint_block/"$footprint_sha_ph"/FIX_SHA=$sha}"
-    script="${script/"$footprint_named_ph"/NAMED=\"$named\"}"
+    args=
+    while IFS= read -r f; do args="$args $(sq "$f")"; done <<< "$named"
+    script="${footprint_call/"$footprint_dir_ph"/$repo_root/fix-findings}"
+    script="${script/"$footprint_sha_ph"/$sha}"
+    script="${script/"$footprint_named_ph"/$args}"
     if [ "$sh" = zsh ]; then
         out="$(cd "$work" && zsh -f -c "$script" 2>/dev/null)" || rc=$?
     else
