@@ -1045,6 +1045,7 @@ Hand it to the reviewer instead, as a `## Review Notes` block. Where the block i
 **Verification skipped, and why**
 - Tier 2.7 — not applicable: test runtime and deploy runtime are both Node 22.
 - Tier 2.5 dev-server boot — skipped, no Postgres available in this environment.
+- RED not observed for `rejects an expired token` — the test runner could not start while it was written, and was not back by handoff.
 
 **Scope absorbed under the Consumes gate**
 - #41 declared `ReportSchema` as a Zod schema; the tree had a plain object. Added the schema here; correction comment filed on #41.
