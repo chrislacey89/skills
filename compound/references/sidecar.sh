@@ -1189,7 +1189,7 @@ PROFILE_JQ="$ONE_LINE_JQ"'
      | if length > 0 then "Not declared (ask before running anything not listed): " + join(", ") else empty end)'
 
 cmd_profile() {
-    local base sc errf body src proj lock lb by at
+    local base sc errf body src proj lock lb by at cur line
     [ $# -eq 0 ] || die_usage "usage: sidecar.sh profile"
     in_repo || refuse "not inside a git repository"
     command -v jq >/dev/null 2>&1 || refuse "profile: jq is required to read the sidecar and is not on PATH; printing no profile"
@@ -1216,8 +1216,15 @@ cmd_profile() {
     lock="$proj/.claude/.review-stamped"
     if [ -n "$proj" ] && [ -f "$lock" ]; then
         lb="$(sed -n 's/^branch=//p' "$lock")"; by="$(sed -n 's/^by=//p' "$lock")"; at="$(sed -n 's/^at=//p' "$lock")"
-        printf 'Review lock: .claude/.review-stamped names %s (made by session %s at %s)\n' \
-            "${lb:-no branch}" "${by:-unknown}" "${at:-unknown}"
+        line="Review lock: .claude/.review-stamped names ${lb:-no branch} (made by session ${by:-unknown} at ${at:-unknown})"
+        cur="$(pgit branch --show-current 2>/dev/null)" || cur=""
+        if [ -n "$lb" ] && [ "$lb" != "$cur" ]; then
+            line="$line, not the checked-out branch ${cur:-(a detached HEAD)}"
+        fi
+        if [ -f "$proj/.claude/.fix-findings-active" ]; then
+            line="$line; open for /fix-findings while .claude/.fix-findings-active exists"
+        fi
+        printf '%s\n' "$line"
     fi
 }
 

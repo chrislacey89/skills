@@ -1950,8 +1950,20 @@ step0_case() {  # $1 = shell
         *"feature"*"session-stamper"*) assert_eq ok ok "[$sh] sidecar.sh profile prints the lock, its branch and who made it" ;;
         *) assert_eq "a Review lock: line naming feature and session-stamper" "$out" "[$sh] sidecar.sh profile prints the lock, its branch and who made it" ;;
     esac
+    assert_eq "" "$(grep '^Review lock:' <<<"$out" | grep -e 'not the checked-out' -e '/fix-findings' || true)" \
+        "[$sh] …on its own branch with no fix run, the line adds neither caveat"
+    # A fixer and a breaker are handed the profile while .fix-findings-active
+    # holds the lock open for them; the line must not read as a shut lock.
+    touch "$r/$fixer_rel"
+    out="$(s_run "bash '$sidecar_sh' profile")"
+    assert_eq "1|1" "$(grep -c '^Review lock:' <<<"$out" || true)|$(grep '^Review lock:' <<<"$out" | grep -c 'open for /fix-findings' || true)" \
+        "[$sh] while .fix-findings-active exists, the one lock line says the lock is open for /fix-findings"
+    rm -f "$r/$fixer_rel"
 
     GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q -c next main
+    out="$(s_run "bash '$sidecar_sh' profile")"
+    assert_eq 1 "$(grep '^Review lock:' <<<"$out" | grep -c 'feature.*not the checked-out branch next' || true)" \
+        "[$sh] a flag left by another branch: the line says it is not the checked-out branch's"
     out="$(s_run "$step0_lock")"
     assert_eq no "$([ -f "$r/$stamp_rel" ] && echo yes || echo no)" "[$sh] on another branch, the same lock is removed"
     case "$out" in
