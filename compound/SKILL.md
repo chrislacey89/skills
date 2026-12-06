@@ -80,37 +80,43 @@ Look at:
 
 3. **The diff** — What files changed? What patterns emerged?
 
-4. **The teammate review's record** — When the work has a PR, open or merged, `/respond-to-review` may have kept a record of a teammate's review of it in the sidecar, and marked threads there as compound candidates: real defects the teammate found that the pack's own review let through (`/respond-to-review` Step 4 defines the mark). Read it with the PR's number alone in place of `<pr-number>`, or `PR=` when the work has no PR. The block only reads, and when nothing is found it says why in one line:
+4. **The teammate review's record** — `/respond-to-review` may have marked threads of the PR's teammate review as compound candidates in its sidecar record (its Step 4 defines the mark). List them with the PR's number in place of `<pr-number>`, or `PR=` when the work has no PR. The block writes nothing, except that `sidecar.sh path` creates the empty `review-responses/` folder when it is missing:
 
 ```bash
 SC="<this skill's directory>/references/sidecar.sh"
 PR=<pr-number>
 MARK='- **Compound candidate:** '
-if ! DIR="$(bash "$SC" path review-responses)"; then
-  echo "compound candidates: the sidecar did not resolve, no record read"
+ERR="$(mktemp)"
+if ! DIR="$(bash "$SC" path review-responses 2>"$ERR")"; then
+  if grep -q '^SIDECAR MISS' "$ERR"; then
+    echo "compound candidates: none marked"
+  else
+    echo "compound candidates: the sidecar could not be read"; cat "$ERR" >&2
+  fi
 elif case "$PR" in ''|*[!0-9]*) true ;; *) false ;; esac; then
   echo "compound candidates: no PR number, no record read"
 elif [ ! -f "$DIR/pr-$PR.md" ]; then
-  echo "compound candidates: no review record for PR $PR"
+  echo "compound candidates: none marked"
 elif ! LIST="$(awk -v mark="$MARK" '
-    /^## / || /^### / { id = "" }
-    /^### / { head = substr($(0), 5) }
+    /^## Round [0-9]+ — / { id = "" }
+    /^### [0-9]+\. .* — [^ ]+$/ { head = substr($(0), 5) }
     /^<!-- thread: id=[^ ]+ / {
       id = $(3); sub(/^id=/, "", id)
       if (!(id in at)) order[++n] = id
       at[id] = head
     }
     id != "" && index($(0), mark) == 1 { cand[id] = substr($(0), length(mark) + 1) }
-    END { for (i = 1; i <= n; i++) if (cand[order[i]] ~ /^yes/) print at[order[i]] " — " cand[order[i]] }' "$DIR/pr-$PR.md")"; then
+    END { for (i = 1; i <= n; i++) if (index(cand[order[i]], "yes — ") == 1) print at[order[i]] " — " cand[order[i]] }' "$DIR/pr-$PR.md")"; then
   echo "compound candidates: the record for PR $PR could not be read"
 elif [ -z "$LIST" ]; then
-  echo "compound candidates: none in PR $PR's record"
+  echo "compound candidates: none marked"
 else
   printf '%s\n' "$LIST"
 fi
+rm -f "$ERR"
 ```
 
-Each line is a thread whose latest mark is `yes`, with its path and URL. Offer them to the user as the first candidates, ahead of the question below. A mark is not a decision: the user still decides whether a thread holds a durable lesson, and *When NOT to Use* still applies. The entry is about the defect class in the code; a part about the pack itself goes where Q4 below sends it.
+Offer each listed thread to the user as a first candidate, ahead of the question below. A mark is not a decision: the user still decides whether a thread holds a durable lesson, and *When NOT to Use* still applies. The entry is about the defect class in the code; a part about the pack itself goes where Q4 below sends it.
 
 Ask the user: "What was the most important thing you learned or the trickiest part of this feature?" Their answer often reveals the highest-value lesson to capture.
 

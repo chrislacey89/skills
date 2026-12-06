@@ -878,18 +878,22 @@ check "the handoff menu no longer carries the phrase 'escaped defect' (the remov
 # -----------------------------------------------------------------------------
 section "the compound-candidate mark has readers: /compound Phase 1 and /closeout Step 9"
 
-# Step 4 writes the mark, and until these readers existed nothing read it: the
-# printed line was the only trace, and /compound and /closeout often run in a
-# later session that never saw it. A reader that matches a different string
-# than the template writes reads every record as empty, silently. So both
-# readers carry the template's own prefix as a literal, compared here to the
-# line extracted from Step 4's template, and both run against a record built
-# from that template's lines.
+# Step 4 writes the mark, and /compound and /closeout may run in a later session
+# that never saw the line Step 4 printed. Two drift classes. A reader that
+# matches a different string than the template writes reads every record as
+# empty, silently: so the reader carries the template's own prefix and yes
+# value as literals, compared here to the line extracted from Step 4's
+# template, and runs against a record built from that template's lines. And
+# two readers that read the same record differently tell the human two
+# different things: so /closeout runs the same block as /compound, byte for
+# byte, and both run against a record whose rounds disagree.
 TPL_CAND="$(step4 "$R2R" | grep -m1 '^- \*\*Compound candidate:\*\* <')"
 check "the template's compound-candidate line is found" 1 "$([ -n "$TPL_CAND" ] && echo 1 || echo 0)"
 PFX="${TPL_CAND%%<*}"
 check "the template's mark is yes or no, yes first" 1 \
-    "$(case "${TPL_CAND#"$PFX"}" in '<yes '*'| no>') echo 1 ;; *) echo 0 ;; esac)"
+    "$(case "${TPL_CAND#"$PFX"}" in '<yes — '*'| no>') echo 1 ;; *) echo 0 ;; esac)"
+YES="${TPL_CAND#"$PFX"<}"
+YES="${YES%%—*}— "
 THEAD="$(step4 "$R2R" | grep -m1 '^### <n>\. .* — <url>$')"
 check "the template's thread heading is found" 1 "$([ -n "$THEAD" ] && echo 1 || echo 0)"
 
@@ -897,6 +901,8 @@ CREAD="$(block "$CMP" 'Compound candidate:')"
 check "/compound Phase 1 carries the record-read block" 1 "$([ -n "$CREAD" ] && echo 1 || echo 0)"
 check "/compound's read matches the template's mark, character for character" 1 \
     "$(grep -cxF "MARK='$PFX'" <<<"$CREAD")"
+check "/compound's read matches the template's yes value, character for character" 1 \
+    "$(grep -cF "\"$YES\"" <<<"$CREAD" | awk '{print ($1 > 0)}')"
 check "/compound's read finds the record through sidecar.sh path" 1 \
     "$(grep -cF '"$SC" path review-responses' <<<"$CREAD" | awk '{print ($1 > 0)}')"
 check "/compound's read writes nothing: no commit and no redirect into the record's folder" 0 \
@@ -908,18 +914,43 @@ check "/compound Phase 1 places the read ahead of the question to the user" 1 \
         END { print (m && q && m < q) ? 1 : 0 }' "$CMP")"
 check "/compound says a mark is not a decision" 1 \
     "$(grep -c 'A mark is not a decision' "$CMP" | awk '{print ($1 > 0)}')"
-printf '%s' "$CREAD" \
-    | sed "s|^SC=\"<this skill's directory>/references/sidecar.sh\"$|SC=\"$tmp/sc-stub.sh\"|" \
-    | sed 's|^PR=<pr-number>$|PR=7|' > "$tmp/cread.sh"
+CLB="$(block "$CO" 'Compound candidate:')"
+check "/closeout Step 9 carries the record-read block" 1 \
+    "$(if [ -n "$CLB" ] && grep -qF "MARK='$PFX'" <<<"$(awk '/^### 9\. / { on = 1 } /^## / { on = 0 } on' "$CO")"; then echo 1; else echo 0; fi)"
+check "/closeout's block is /compound's, byte for byte" 1 \
+    "$([ -n "$CLB" ] && [ "$CLB" = "$CREAD" ] && echo 1 || echo 0)"
+
+# sc-miss.sh fails the way sidecar.sh does with no sidecar; sc-broken.sh fails
+# any other way.
+cat > "$tmp/sc-miss.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "SIDECAR MISS: run: bash sidecar.sh init --name app" >&2
+exit 1
+STUB
+cat > "$tmp/sc-broken.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "sidecar.sh: cannot read sidecar.json" >&2
+exit 1
+STUB
+# read <file> <sidecar stub> <pr> — a block with its placeholders filled in.
+read_as() {
+    printf '%s' "$1" \
+        | sed "s|^SC=\"<this skill's directory>/references/sidecar.sh\"$|SC=\"$2\"|" \
+        | sed "s|^PR=<pr-number>\$|PR=$3|"
+}
+read_as "$CREAD" "$tmp/sc-stub.sh" 7 > "$tmp/cread.sh"
+read_as "$CLB" "$tmp/sc-stub.sh" 7 > "$tmp/coread.sh"
 check "the /compound read's placeholders are substituted" 0 "$(if [ -s "$tmp/cread.sh" ]; then grep -c '<pr-number>\|<this skill' "$tmp/cread.sh"; else echo none; fi)"
 
-# entry <n> <thread-id> <disposition> <mark> — one thread, from the template.
+# entry <n> <thread-id> <disposition> <mark> [<reply draft line>] — one thread,
+# from the template.
 # shellcheck disable=SC2001  # an anchored regex replace, which ${var//} cannot express
 entry() {
     sed "s|^### <n>\\. .* — <url>\$|### $1. src/f$1.ts:$1 — https://github.com/acme/app/pull/7#discussion_r$1|" <<<"$THEAD"
     printf '\n'
     sed -e "s|<thread-id>|$2|" -e "s|<last_at>|2026-10-0${1}T00:00:00Z|" -e "s|disposition=<[^>]*>|disposition=$3|" <<<"$TPL"
-    printf '\n> a comment\n\n'
+    printf '\n> a comment\n\n- **Reply draft:** see below\n'
+    [ -z "${5:-}" ] || printf '%s\n' "$5"
     printf '%s%s\n\n' "$PFX" "$4"
 }
 REC7="$tmp/sidecar/review-responses/pr-7.md"
@@ -927,23 +958,31 @@ REC7="$tmp/sidecar/review-responses/pr-7.md"
     printf '# Review responses — PR 7\n\n## Round 1 — 2026-10-02, head abc1234\n\n'
     entry 1 PRRT_1 fix 'yes — the retry loop never stops on a 4xx'
     entry 2 PRRT_2 fix 'no'
-    entry 3 PRRT_3 fix 'yes — an empty list reaches the divide'
+    # A heading-like line inside a reply draft is not a thread heading.
+    entry 3 PRRT_3 fix 'yes — an empty list reaches the divide' '### Steps to reproduce'
     printf '## Round 2 — 2026-10-05, head def5678\n\n'
     entry 1 PRRT_1 fix 'no'
     # A mark quoted inside a comment is not this thread's mark.
     printf '> %syes — quoted inside a comment, not a mark\n\n' "$PFX"
     entry 2 PRRT_2 fix 'yes — the cache key omits the locale'
+    # A value that only starts like yes is not the template's yes.
+    entry 4 PRRT_4 fix 'yesterday the teammate said'
 } > "$REC7"
 check "the planted record holds only filled template lines" 0 "$(grep -c '<n>\|<url>\|<thread-id>\|<yes' "$REC7")"
 check "the latest round's mark wins per thread, with each thread's path and URL" \
     "2. src/f2.ts:2 — https://github.com/acme/app/pull/7#discussion_r2 — yes — the cache key omits the locale
 3. src/f3.ts:3 — https://github.com/acme/app/pull/7#discussion_r3 — yes — an empty list reaches the divide" \
     "$(bash "$tmp/cread.sh")"
+# Rounds that disagree: thread 1 is yes in round 1 and no in round 2.
 {
     printf '# Review responses — PR 7\n\n## Round 1 — 2026-10-02, head abc1234\n\n'
+    entry 1 PRRT_1 fix 'yes — the retry loop never stops on a 4xx'
+    printf '## Round 2 — 2026-10-05, head def5678\n\n'
     entry 1 PRRT_1 fix 'no'
 } > "$REC7"
-check "a record with no candidate says so" "compound candidates: none in PR 7's record" "$(bash "$tmp/cread.sh")"
+CR="$(bash "$tmp/cread.sh")"
+check "rounds that disagree: /compound reads the latest round's no" "compound candidates: none marked" "$CR"
+check "rounds that disagree: /closeout reads what /compound reads" "$CR" "$(bash "$tmp/coread.sh")"
 if [ "$(id -u)" != 0 ]; then
     chmod 000 "$REC7"
     check "an unreadable record says it could not be read, and claims no result" \
@@ -954,13 +993,18 @@ else
 fi
 rm "$REC7"
 CRES="$(bash "$tmp/cread.sh" 2>/dev/null; echo "exit=$?")"
-check "no record says none was found, and exits 0" "compound candidates: no review record for PR 7
+check "no record is nothing marked, and exits 0" "compound candidates: none marked
 exit=0" "$CRES"
-sed "s|^SC=\"$tmp/sc-stub.sh\"$|SC=\"$tmp/sc-fail.sh\"|" "$tmp/cread.sh" > "$tmp/cread-fail.sh"
-CRES="$(bash "$tmp/cread-fail.sh" 2>/dev/null; echo "exit=$?")"
-check "no sidecar says no record was read, and exits 0" "compound candidates: the sidecar did not resolve, no record read
+read_as "$CREAD" "$tmp/sc-miss.sh" 7 > "$tmp/cread-miss.sh"
+CRES="$(bash "$tmp/cread-miss.sh" 2>"$tmp/cread-miss.err"; echo "exit=$?")"
+check "no sidecar is nothing marked, and exits 0" "compound candidates: none marked
 exit=0" "$CRES"
-sed 's|^PR=7$|PR=|' "$tmp/cread.sh" > "$tmp/cread-nopr.sh"
+check "no sidecar relays nothing to stderr" 0 "$(wc -c < "$tmp/cread-miss.err" | tr -d ' ')"
+read_as "$CREAD" "$tmp/sc-broken.sh" 7 > "$tmp/cread-broken.sh"
+CRES="$(bash "$tmp/cread-broken.sh" 2>"$tmp/cread-broken.err")"
+check "a sidecar that fails another way says it could not be read" "compound candidates: the sidecar could not be read" "$CRES"
+check "a sidecar that fails another way relays its stderr" 1 "$(grep -c 'cannot read sidecar.json' "$tmp/cread-broken.err")"
+read_as "$CREAD" "$tmp/sc-stub.sh" "" > "$tmp/cread-nopr.sh"
 check "no PR number says no record was read" "compound candidates: no PR number, no record read" "$(bash "$tmp/cread-nopr.sh")"
 # Mutation: a template whose mark is spelled differently no longer matches the
 # reader's literal.
@@ -970,40 +1014,12 @@ MUT_PFX="${MUT_PFX%%<*}"
 check "M20: the mutation renamed the template's mark" 1 "$([ -n "$MUT_PFX" ] && [ "$MUT_PFX" != "$PFX" ] && echo 1 || echo 0)"
 check "M20: with the mark renamed /compound's literal no longer matches" 0 "$(if [ -n "$CREAD" ]; then grep -cxF "MARK='$MUT_PFX'" <<<"$CREAD"; else echo none; fi)"
 
-# /closeout Step 9 counts a mark that no lesson cites by the PR's number as a
-# lesson not yet captured.
-CLB="$(block "$CO" 'Compound candidate:')"
-check "/closeout Step 9 carries the record check" 1 \
-    "$(if [ -n "$CLB" ] && grep -qF "MARK='$PFX'" <<<"$(awk '/^### 9\. / { on = 1 } /^## / { on = 0 } on' "$CO")"; then echo 1; else echo 0; fi)"
-check "/closeout's check matches the template's mark, character for character" 1 \
-    "$(grep -cxF "MARK='$PFX'" <<<"$CLB")"
-mkdir -p "$tmp/co-solutions/logic-errors"
-cat > "$tmp/sc-co.sh" <<STUB
-#!/usr/bin/env bash
-case "\$1" in
-    path) echo "$tmp/sidecar/review-responses" ;;
-    solutions-dirs) echo "$tmp/co-solutions" ;;
-    *) echo "stub sidecar: unexpected call: \$*" >&2; exit 1 ;;
-esac
-STUB
-printf '%s' "$CLB" \
-    | sed "s|^SC=\"<this skill's directory>/references/sidecar.sh\"$|SC=\"$tmp/sc-co.sh\"|" \
-    | sed 's|^N="<number>"$|N="7"|' > "$tmp/coread.sh"
-check "the /closeout check's placeholders are substituted" 0 "$(if [ -s "$tmp/coread.sh" ]; then grep -c '<number>\|<this skill' "$tmp/coread.sh"; else echo none; fi)"
-check "no record prints none" "candidates: none" "$(bash "$tmp/coread.sh")"
-{ printf '# Review responses — PR 7\n\n## Round 1\n\n'; entry 1 PRRT_1 fix 'no'; } > "$REC7"
-check "a record with no candidate prints none" "candidates: none" "$(bash "$tmp/coread.sh")"
-entry 2 PRRT_2 fix 'yes — the retry loop never stops on a 4xx' >> "$REC7"
-printf 'Related: #70 and pull/71\n' > "$tmp/co-solutions/logic-errors/other.md"
-check "a candidate no lesson cites prints uncaptured" "candidates: uncaptured" "$(bash "$tmp/coread.sh")"
-printf -- '- PR #7\n' > "$tmp/co-solutions/logic-errors/retry.md"
-check "a candidate a lesson cites by the PR's number prints cited" "candidates: cited" "$(bash "$tmp/coread.sh")"
-rm "$tmp/co-solutions/logic-errors/retry.md"
-sed "s|^SC=\"$tmp/sc-co.sh\"$|SC=\"$tmp/sc-fail.sh\"|" "$tmp/coread.sh" > "$tmp/coread-fail.sh"
-check "no sidecar prints unknown" "candidates: unknown" "$(bash "$tmp/coread-fail.sh" 2>/dev/null)"
-rm "$REC7"
-check "/closeout's menu offers /compound on the check's uncaptured verdict" 1 \
-    "$(grep -E '^\*\*Next-step menu\.\*\*' "$CO" | grep -c 'printed `candidates: uncaptured`')"
+# /closeout lists the marks as information and decides nothing from them: its
+# menu's recommendation reads no verdict of this block.
+check "/closeout's menu recommends /compound on a lesson worth recording, with no clause for this block" 0 \
+    "$(grep -E '^\*\*Next-step menu\.\*\*' "$CO" | grep -c 'candidates')"
+check "/closeout searches no solutions directory for the PR's number" 0 \
+    "$(awk '/^### 9\. / { on = 1 } /^## / { on = 0 } on' "$CO" | grep -c 'solutions-dirs')"
 
 # -----------------------------------------------------------------------------
 section "Step 5's slice lookup, against a real sidecar (#731)"
