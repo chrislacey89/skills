@@ -448,6 +448,28 @@ section "the deliberate over-block is pinned, not accidental"
 assert_verdict "$BLOCKED" "grep -r 'git push --force' docs/" \
     'the dangerous string as search text (accepted over-block: quotes are stripped)'
 
+# The git rules read heredoc bodies too (#334), because a heredoc can be code:
+# `bash <<'S'` runs its body. So a commit message whose text names a forbidden
+# command is refused, the accepted over-block beside the one above. What the
+# refusal says is the difference: a line inside heredoc data gets a sentence
+# saying so and naming the file route, `git commit -F <file>`, while a refusal
+# outside a heredoc keeps its message. Nothing refused here becomes allowed.
+heredoc_text=$'git commit -F - <<\'MSG\'\nDocument the guard: it refuses\ngit push --force and git reset --hard.\nMSG'
+heredoc_code=$'bash <<\'S\'\ngit push --force origin main\nS'
+assert_verdict "$BLOCKED" "$heredoc_text" 'a commit message naming a force push, in a heredoc (accepted over-block)'
+assert_verdict "$BLOCKED" "$heredoc_code" 'a heredoc whose body runs a force push'
+# coverage: two command payloads, not subject files: the text case and the code case above.
+for payload in "$heredoc_text" "$heredoc_code"; do
+    case "$(guard_says "$payload")" in
+        *heredoc*"git commit -F <file>"*) assert_eq named named "the refusal of '${payload%%$'\n'*}' says the match is heredoc data and names the file route" ;;
+        *) assert_eq named "$(guard_says "$payload")" "the refusal of '${payload%%$'\n'*}' says the match is heredoc data and names the file route" ;;
+    esac
+done
+case "$(guard_says 'git push --force origin main')" in
+    *heredoc*) assert_eq absent named "a refusal outside a heredoc keeps its message" ;;
+    *) assert_eq absent absent "a refusal outside a heredoc keeps its message" ;;
+esac
+
 # A starred pattern at the root of a checkout or restore is refused whatever
 # it spells, because `[a-z]*` and `?*` reach every tracked file and the guard
 # cannot tell which names `*.txt` reaches without reading the tree. This one

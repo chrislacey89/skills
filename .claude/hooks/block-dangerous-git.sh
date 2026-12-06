@@ -729,7 +729,14 @@ while IFS= read -r segment; do
             git|*/git)
                 REASON=""
                 if ! inspect_git "${tokens[@]:$((index + 1))}"; then
-                    echo "BLOCKED: '$COMMAND' is a destructive git command ($REASON). The user has prevented you from doing this." >&2
+                    # Still refused inside a heredoc body, which can be code,
+                    # but the refusal says so: when the body is text, the one
+                    # rephrase that works is to pass it as a file.
+                    HINT=""
+                    if [ -n "$heredoc_delim" ]; then
+                        HINT=" The match is inside heredoc data. If that data is text, write it to a file with a file-writing tool and pass the file, for example git commit -F <file>."
+                    fi
+                    echo "BLOCKED: '$COMMAND' is a destructive git command ($REASON). The user has prevented you from doing this.$HINT" >&2
                     exit 2
                 fi
                 ;;
