@@ -865,6 +865,8 @@ Gathering evidence is not deciding. A refuted finding still stays in the ledger 
 
 Write the ledger block (below), then print what the operator is inheriting: the finding count, how many carry refuting evidence, and which dimensions produced them.
 
+**The operator is a human.** A session with no human to ask records the ledger, hands back, and fixes nothing. A fix on this branch goes through `/fix-findings` with numbers a human named (its § Invocation Position states that input and its one exception); a fixer spawned outside it is not a fix route.
+
 `/pre-merge` does not stamp differently in loop-mode. Loop-mode makes no commits, so the head does not move and Phase 4's ordinary stamp rules apply unchanged.
 
 #### The disposition ledger
@@ -1010,7 +1012,7 @@ If a disagreement is anticipated (e.g., the finding overturns a deliberate choic
 - **Not a bug finder.** `/qa` files behavioral bugs as GitHub issues.
 - **Not a refactoring planner.** `/request-refactor-plan` produces RFC-style refactor proposals.
 - **Not a CI gate.** Findings are advisory in every mode. Loop-mode makes them durable rather than binding — it ends at "every finding has an owner," never at "safe to merge," and `/closeout` remains HITL-confirmed.
-- **Not an auto-fixer.** Loop-mode records findings and gathers evidence; it makes no commits and decides nothing. The operator disposes of each row. See Phase 5 § Why the loop does not fix.
+- **Not an auto-fixer.** Loop-mode records findings and gathers evidence; it makes no commits and decides nothing. The operator disposes of each row, and the operator is a human: Phase 5 Step 3 names the only fix route, and a session with no human to ask takes none. See Phase 5 § Why the loop does not fix.
 - **Not an auto-poster.** Reviewer-mode produces draft comment text for the user to review and post; the skill does not call `gh pr comment` or `gh pr review` itself.
 - **Not a learning organ.** The ledger records *what* was found and what happened to it. Diagnosing the process defect that let a flaw through is `/compound`'s job, and the ledger is its input.
 

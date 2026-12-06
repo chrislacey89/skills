@@ -37,6 +37,11 @@
 #      in /pre-merge's Phase 3 section or its delta re-run paragraph, and no
 #      bold span in /pre-merge's next-step menu paragraph or /fix-findings
 #      § Handoff's menu paragraphs contains --rounds.
+#   6. Loop-mode's hand-back: /pre-merge Phase 5 Step 3 says the operator is a
+#      human, a session with no human to ask fixes nothing, and its one
+#      fix-route sentence names /fix-findings and no other skill; the
+#      "Not an auto-fixer" row points there. A controller holding the ledger
+#      is otherwise left a route around the fix round's checks (#190).
 #   Each detector in 4 and 5 whose healthy result is zero hits is first run on
 #   a planted hit (it must fire) and a near miss (it must not), on text built
 #   here, before its zero on the real files is trusted
@@ -276,6 +281,29 @@ assert_eq 1 "$(bold_flag_hits "**Fix all unattended (\`/fix-findings all $FLAG\`
 assert_eq 0 "$(bold_flag_hits "**Fix a finding on this branch first**: typing $FLAG after the numbers is the human's")" "self-test: the bold-span detector is silent on $FLAG outside a bold span"
 need "$(printf '%s\n%s\n' "$pm_menu" "$ff_menu" | grep -oE '\*\*[^*]+\*\*' || true)" "the menus' bold spans"
 assert_eq 0 "$(bold_flag_hits "$(printf '%s\n%s\n' "$pm_menu" "$ff_menu")")" "no bold span in either menu contains $FLAG"
+
+# -----------------------------------------------------------------------------
+section "loop-mode's hand-back names one fix route"
+
+step3="$(awk '/^#### Step 3 — Write the ledger and hand back/ { on = 1; next } on && /^#### / { exit } on { print }' "$PM" | tr '\n' ' ' | tr -s ' ')"
+need "$step3" "/pre-merge Phase 5 Step 3"
+assert_eq 1 "$(grep -cF '**The operator is a human.**' <<<"$step3" || true)" "Phase 5 Step 3 says the operator is a human"
+# route_sentence <text> — the one sentence holding "fix route", split on ". ".
+route_sentence() { awk '{ n = split($0, s, /\. /); for (k = 1; k <= n; k++) if (index(s[k], "fix route")) print s[k] }' <<<"$1"; }
+# skills_named <text> — the backticked /skill names in <text>, one per line, sorted.
+# shellcheck disable=SC2016  # the backticks are markdown being matched, not a command substitution
+skills_named() { grep -oE '`/[a-z][a-z-]*`' <<<"$1" | sort -u || true; }
+# shellcheck disable=SC2016
+assert_eq '`/fix-findings` `/qa`' "$(skills_named "$(route_sentence 'Intro. A fix goes through `/fix-findings` or `/qa`; anything else is not a fix route. Outro')" | tr '\n' ' ' | sed 's/ $//')" "self-test: the route detector reports a second skill planted in the sentence"
+route="$(route_sentence "$step3")"
+need "$route" "the fix-route sentence in Phase 5 Step 3"
+assert_eq 1 "$(printf '%s\n' "$route" | grep -c . || true)" "Phase 5 Step 3 has exactly one fix-route sentence"
+# shellcheck disable=SC2016
+assert_eq '`/fix-findings`' "$(skills_named "$route")" "the fix-route sentence names /fix-findings and no other skill"
+assert_eq 1 "$(grep -cF 'records the ledger, hands back, and fixes nothing' <<<"$step3" || true)" "a session with no human to ask fixes nothing"
+not_row="$(grep -m1 '^- \*\*Not an auto-fixer\.\*\*' "$PM" || true)"
+need "$not_row" "/pre-merge's Not an auto-fixer row"
+assert_eq 1 "$(grep -cF 'Phase 5 Step 3 names the only fix route' <<<"$not_row" || true)" "the Not an auto-fixer row points at Phase 5 Step 3's fix route"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
