@@ -469,6 +469,19 @@ case "$(guard_says 'git push --force origin main')" in
     *heredoc*) assert_eq absent named "a refusal outside a heredoc keeps its message" ;;
     *) assert_eq absent absent "a refusal outside a heredoc keeps its message" ;;
 esac
+# The sentence is true only of a heredoc BODY: the lines after the opener's line
+# and before its delimiter. A command on the opener's own line, after `;` or
+# `&&`, is a real command, and a `<<<` here-string opens no body at all. Each is
+# still refused; none may be told its match is heredoc data.
+for payload in $'cat <<EOF; git push --force origin main\nhello\nEOF' \
+               $'cat <<\'A\' && git branch -D old\nbody\nA' \
+               $'cat <<< \'hi\'\ngit push --force origin main'; do
+    assert_verdict "$BLOCKED" "$payload" "still refused: '${payload%%$'\n'*}'"
+    case "$(guard_says "$payload")" in
+        *heredoc*) assert_eq absent "$(guard_says "$payload")" "the refusal of '${payload%%$'\n'*}' does not call a real command heredoc data" ;;
+        *) assert_eq absent absent "the refusal of '${payload%%$'\n'*}' does not call a real command heredoc data" ;;
+    esac
+done
 
 # A starred pattern at the root of a checkout or restore is refused whatever
 # it spells, because `[a-z]*` and `?*` reach every tracked file and the guard

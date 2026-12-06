@@ -496,6 +496,29 @@ heredoc_delimiter() {
     return 1
 }
 
+# opens_herestring — whether the opener heredoc_delimiter picked in this segment
+# is a `<<<` here-string. It is read there as a heredoc opener (its arm for
+# `<<`-prefixed tokens also takes `<<<`), but it opens no body, so the git
+# refusal must not call a later line heredoc data. Message only: it changes no
+# verdict.
+opens_herestring() {
+    local i=0 tok
+    while [ "$i" -lt "${#tokens[@]}" ]; do
+        tok=${tokens[$i]}
+        case "$tok" in
+            "<<"|"<<-")
+                if [ $((i + 1)) -lt "${#tokens[@]}" ]; then return 1; fi ;;
+            "<<<"*) return 0 ;;
+            "<<"*)
+                tok=${tok#<<}
+                tok=${tok#-}
+                if [ -n "$tok" ]; then return 1; fi ;;
+        esac
+        i=$((i + 1))
+    done
+    return 1
+}
+
 # gh_merge_target — resolve which PR `gh pr merge` would act on, from the
 # tokens after `merge`. Sets GH_SELECTOR and GH_REPO, and returns 1 when the
 # target cannot be determined without guessing.
@@ -687,6 +710,12 @@ Re-review the delta with /pre-merge, which re-stamps at the new head — or, to 
 # search text, which is the harmless direction to be wrong in.
 normalized=$COMMAND
 normalized=${normalized//\\$'\n'/ }
+# A copy with the start of each physical line marked, cut into segments by the
+# same function, so its Nth line is the normalized Nth segment plus that mark.
+# It decides only which refusal message prints, never a verdict.
+lined=${normalized//$'\n'/$'\n'$'\x1e'}
+
+cut_segments() {  # rewrites $normalized in place
 normalized=${normalized//\\/}
 normalized=${normalized//\"/}
 normalized=${normalized//\'/}
@@ -709,10 +738,33 @@ normalized=${normalized//;/$'\n'}
 normalized=${normalized//\`/$'\n'}
 normalized=${normalized//(/$'\n'}
 normalized=${normalized//)/$'\n'}
+}
+
+cut=$normalized
+normalized=$lined
+cut_segments
+lined=$normalized
+normalized=$cut
+cut_segments
+
+# Which physical line each segment starts on, by segment number, for the
+# heredoc sentence in the git refusal below.
+seg_line=()
+line_no=1
+while IFS= read -r segment; do
+    case "$segment" in $'\x1e'*) line_no=$((line_no + 1)) ;; esac
+    seg_line+=("$line_no")
+done <<EOF
+$lined
+EOF
 
 heredoc_delim=""
+heredoc_line=0
+heredoc_herestring=0
+seg_no=0
 
 while IFS= read -r segment; do
+    seg_no=$((seg_no + 1))
     [ -n "$segment" ] || continue
 
     tokens=()
@@ -732,8 +784,11 @@ while IFS= read -r segment; do
                     # Still refused inside a heredoc body, which can be code,
                     # but the refusal says so: when the body is text, the one
                     # rephrase that works is to pass it as a file.
+                    # Only a body line counts: one after the opener's line, and
+                    # never after a `<<<` here-string, which opens no body.
                     HINT=""
-                    if [ -n "$heredoc_delim" ]; then
+                    if [ -n "$heredoc_delim" ] && [ "$heredoc_herestring" -eq 0 ] \
+                        && [ "${seg_line[$((seg_no - 1))]:-0}" -gt "$heredoc_line" ]; then
                         HINT=" The match is inside heredoc data. If that data is text, write it to a file with a file-writing tool and pass the file, for example git commit -F <file>."
                     fi
                     echo "BLOCKED: '$COMMAND' is a destructive git command ($REASON). The user has prevented you from doing this.$HINT" >&2
@@ -760,6 +815,11 @@ while IFS= read -r segment; do
             fi
         fi
         heredoc_delim=$(heredoc_delimiter)
+        if [ -n "$heredoc_delim" ]; then
+            heredoc_line=${seg_line[$((seg_no - 1))]:-0}
+            heredoc_herestring=0
+            if opens_herestring; then heredoc_herestring=1; fi
+        fi
     fi
 done <<EOF
 $normalized
