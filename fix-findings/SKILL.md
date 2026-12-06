@@ -228,7 +228,13 @@ The fixer's instructions, in order:
    search you ran.
 4. **Write the smallest fix that closes the finding**, following the project's
    conventions. Do not fix anything the finding does not name; scope creep in a
-   post-review commit is invisible to the review that has already run. **When
+   post-review commit is invisible to the review that has already run. **The
+   fix uses only constructs that already appear in the repo**, and adds no new
+   rule, check or step. When it changes a literal limit or contract value,
+   list every other site of that literal as item 3's `sibling:` lines, with
+   the search you ran. A fix that cannot close the finding this way reports
+   **`blocked`** with the reason `needs a new construct` and makes **no
+   commit**. **When
    the finding is about what a sentence claims rather than what something
    does** — a claim in a prose contract, or any claim in a kind of text listed in [references/restated-claims.md](references/restated-claims.md) § *What is not a prose contract* — the fix is one of two
    actions: delete the sentence that carries the claim, or replace that

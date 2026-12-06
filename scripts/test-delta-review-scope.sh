@@ -2341,5 +2341,22 @@ done
 
 # -----------------------------------------------------------------------------
 
+section "delta re-run: each fix commit is asked whether it added what its finding did not call for"
+
+# A fix can close its finding by adding a mechanism inside a file the finding
+# named, and the footprint check reads file names only (fix-findings/SKILL.md
+# Step 1), so the re-run's per-commit questions are where that new surface is
+# read. The paragraph is one physical line; this reads it whole.
+delta_para="$(grep -F -- '**On a delta re-run, the delta is the subject and the tree is still readable.**' "$premerge_skill")"
+[[ -n "$delta_para" ]] || fatal "no delta re-run paragraph in $premerge_skill"
+for want in "the third" "construct, rule or check" "literal"; do
+    case "$delta_para" in
+        *"$want"*) assert_eq ok ok "the delta re-run paragraph names: $want" ;;
+        *) assert_eq "a paragraph naming '$want'" "absent" "the delta re-run paragraph names: $want" ;;
+    esac
+done
+
+# -----------------------------------------------------------------------------
+
 printf '\n---\n%d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]] || exit 1

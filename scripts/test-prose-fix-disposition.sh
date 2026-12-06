@@ -33,12 +33,17 @@
 #      below Step 1, past the breaker, is not found and fails the suite.
 #   5. Step 1's supplied-text block (#805), run as written under bash and zsh:
 #      a fix passes only as the parent file with that one sentence replaced.
+#   6. The fixer's numbered brief in Step 1, item by item: each rule that
+#      bounds what a fixer may do is still in the item that states it. Item 4
+#      allows only constructs the repo already uses (#829 is one fix round
+#      that added a check its finding never asked for).
 #
 # NOT PINNED: the number of kinds. A count here would be a second statement of
 # the list.
 #
 # HELD BY REVIEW, NOT BY THIS SUITE: whether a fixer refrains from rewording,
-# whether the controller runs the word-diff check and reverts, whether a
+# whether a fixer obeys the rules section 8 finds in its brief, whether the
+# controller runs the word-diff check and reverts, whether a
 # reviewer applies the Suggestion cap, and a restatement of the list in other
 # words. Each is a property of what prose instructs or means, which a string
 # comparison cannot decide — see
@@ -870,6 +875,45 @@ for sh in "${shells[@]}"; do
     supplied_case "$sh" abort "an old sentence the parent holds twice gets no verdict" \
         "One two. One two." "Three four. One two." "One two." "Three four."
 done
+
+# ============================================================================
+section "8. The fixer's brief: the rules each numbered item carries"
+# ============================================================================
+
+# BRIEF_HEAD is the line that opens the fixer's numbered instructions in Step 1.
+BRIEF_HEAD="The fixer's instructions, in order:"
+grep -qxF -- "$BRIEF_HEAD" "$fix_findings_skill" || fatal "no line '$BRIEF_HEAD' in $fix_findings_skill"
+
+# extract_brief_item <file> <n> — the text of item <n> of the fixer's numbered
+# instructions, from its "<n>. " line to the next item, the fixer's report, or
+# Step 2, fenced blocks included.
+extract_brief_item() {
+    awk -v head="$BRIEF_HEAD" -v n="$2" '
+        /^### Step 2\./ { exit }
+        $(0) == head { inbrief = 1; next }
+        !inbrief { next }
+        /^The fixer reports back:/ { exit }
+        $(0) ~ "^" (n + 1) "\\. " { exit }
+        $(0) ~ "^" n "\\. " { taking = 1 }
+        taking { print }
+    ' "$1"
+}
+
+# brief_item_has <n> <label> <fixed string>... — every string is in item <n>.
+brief_item_has() {
+    local n="$1" label="$2" text s missing=
+    shift 2
+    text="$(extract_brief_item "$fix_findings_skill" "$n")"
+    [ -n "$text" ] || fatal "item $n of the fixer's brief not found in $fix_findings_skill"
+    text="$(printf '%s\n' "$text" | tr '\n' ' ' | tr -s ' ')"
+    for s in "$@"; do
+        grep -qF -- "$s" <<< "$text" || missing="$missing [$s]"
+    done
+    if [ -z "$missing" ]; then ok "$label"; else bad "$label" "item $n lacks:$missing"; fi
+}
+
+brief_item_has 4 "item 4 bounds the fix by kind: existing constructs only, every other site of a changed literal listed, blocked otherwise" \
+    "constructs that already appear in the repo" "literal" "needs a new construct"
 
 # ============================================================================
 
