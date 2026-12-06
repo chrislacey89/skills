@@ -1007,10 +1007,17 @@ Wait for the user to review and confirm. Items they flag as needing a fix go und
 
 All commits should already be done by this point. This step handles post-implementation cleanup and the transition to `/pre-merge`. It removes only the classification markers — it deliberately does **not** tear down the worktree or branch. That is `/closeout`'s job at the pipeline tail, after the PR merges; removing the worktree here would destroy the branch before it is reviewed and merged.
 
-Remove the classification markers. A `stamp release` record is moved aside rather than deleted, because on the `github` backend it is the release's only copy, and `/pre-merge` reads its head and reason when it re-reviews; the hook does not read the new name, and `/pre-merge`'s stamp removes it.
+Remove the classification markers. A `stamp release` record is moved aside rather than deleted, because on the `github` backend it is the release's only copy, and `/pre-merge` reads its head and reason when it re-reviews; the hook does not read the new name, and `/pre-merge`'s stamp removes it. A project set up before `/init-pipeline` § 6 reserved that name does not ignore it, and nothing re-runs § 6 for a path the hook does not read, so the block adds it to the repository's `info/exclude` as Step 0 does for `.claude/.session`.
 
 ```bash
-[ ! -f "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit" ] || mv -f "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit" "$CLAUDE_PROJECT_DIR/.claude/.release-pending"
+if [ -f "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit" ]; then
+  mv -f "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit" "$CLAUDE_PROJECT_DIR/.claude/.release-pending"
+  git -C "$CLAUDE_PROJECT_DIR" check-ignore -q -- .claude/.release-pending; IGN=$?   # 0 ignored, 1 not ignored, 128 not in this repository
+  if [ "$IGN" -eq 1 ]; then
+    EXCL="$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+    mkdir -p "$(dirname "$EXCL")" && printf '%s\n' '.claude/.release-pending' >> "$EXCL" && echo "release record: ignored in $EXCL"
+  fi
+fi
 rm -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-active" "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped" "$CLAUDE_PROJECT_DIR/.claude/.lfg-active" "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit"
 ```
 

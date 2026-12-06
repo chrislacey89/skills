@@ -1619,10 +1619,18 @@ release_round_trip() {  # $1 = shell, $2 = backend
     }
     # r_moved_aside <label> <block> — the block, run with a release record on
     # disk, leaves it whole at Step 6's name, where stamp released still reads it.
+    # It runs in a checkout that does not ignore .claude/, as one set up before
+    # /init-pipeline § 6 reserved that name, so the moved record must not show
+    # as untracked: git worktree remove refuses a worktree holding one.
     r_moved_aside() {
+        cp "$r/.git/info/exclude" "$r.exclude"
+        : > "$r/.git/info/exclude"
         r_run "$sh" -c "$2" >/dev/null 2>&1 || assert_eq 0 1 "$at $1 runs"
         assert_eq "gone|same" "$([ -e "$r/$released_rel" ] && echo left || echo gone)|$(cmp -s "$r.record" "$r/$pending_rel" && echo same || echo lost)" \
             "$at $1 moves the release record to $pending_rel"
+        assert_eq "1|" "$(grep -cxF -- "$pending_rel" "$r/.git/info/exclude" || true)|$(r_git status --porcelain --untracked-files=all -- "$pending_rel")" \
+            "$at $1 adds the moved record to info/exclude, so it is not untracked"
+        cp "$r.exclude" "$r/.git/info/exclude"
         assert_eq "$stamped" "$(r_run bash "$sidecar_sh" stamp released feature 2>/dev/null || true)" \
             "$at after $1, stamp released still prints the released head"
         rm -f "$r/$pending_rel"
@@ -1726,6 +1734,7 @@ release_round_trip() {  # $1 = shell, $2 = backend
     edited="$(r_git rev-parse HEAD)"
     # The record lasts until the re-stamp on every path, not only Step 6's.
     cp "$r/$released_rel" "$r.record"
+    r_moved_aside "/execute Step 6" "$tdd_marker_remove"
     r_moved_aside "/fix-findings' report step" "$ff_marker_remove"
     r_moved_aside "/hackathon's rung cleanup" "$hk_marker_remove"
     out="$(r_run "$sh" -c "$step0_release" 2>&1)"

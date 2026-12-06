@@ -1025,7 +1025,14 @@ Then clear the classification markers. A fixer that loaded `/tdd` left one, and 
 
 ```bash
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
-[ ! -f "$PROJECT_DIR/.claude/.post-review-edit" ] || mv -f "$PROJECT_DIR/.claude/.post-review-edit" "$PROJECT_DIR/.claude/.release-pending"
+if [ -f "$PROJECT_DIR/.claude/.post-review-edit" ]; then
+  mv -f "$PROJECT_DIR/.claude/.post-review-edit" "$PROJECT_DIR/.claude/.release-pending"
+  git -C "$PROJECT_DIR" check-ignore -q -- .claude/.release-pending; IGN=$?   # 0 ignored, 1 not ignored, 128 not in this repository
+  if [ "$IGN" -eq 1 ]; then
+    EXCL="$(git -C "$PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+    mkdir -p "$(dirname "$EXCL")" && printf '%s\n' '.claude/.release-pending' >> "$EXCL" && echo "release record: ignored in $EXCL"
+  fi
+fi
 rm -f "$PROJECT_DIR/.claude/.tdd-active" "$PROJECT_DIR/.claude/.tdd-skipped" "$PROJECT_DIR/.claude/.lfg-active" "$PROJECT_DIR/.claude/.post-review-edit"
 ```
 

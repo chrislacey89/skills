@@ -516,7 +516,14 @@ nothing in this phase moves the freeze or the submit-by time.
 
    ```bash
    ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
-   [ ! -f "$ROOT/.claude/.post-review-edit" ] || mv -f "$ROOT/.claude/.post-review-edit" "$ROOT/.claude/.release-pending"
+   if [ -f "$ROOT/.claude/.post-review-edit" ]; then
+     mv -f "$ROOT/.claude/.post-review-edit" "$ROOT/.claude/.release-pending"
+     git -C "$ROOT" check-ignore -q -- .claude/.release-pending; IGN=$?   # 0 ignored, 1 not ignored, 128 not in this repository
+     if [ "$IGN" -eq 1 ]; then
+       EXCL="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+       mkdir -p "$(dirname "$EXCL")" && printf '%s\n' '.claude/.release-pending' >> "$EXCL" && echo "release record: ignored in $EXCL"
+     fi
+   fi
    rm -f "$ROOT/.claude/.tdd-active" "$ROOT/.claude/.tdd-skipped" "$ROOT/.claude/.lfg-active" "$ROOT/.claude/.post-review-edit"
    ```
 4. Deploy the green commit to the deploy target, or confirm CI's deploy
