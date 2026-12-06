@@ -64,7 +64,7 @@ N="<the count the size read printed>"
 printf '## Size Accepted\n\n<!-- size-accepted: %07d -->\nAccepted at %7d changed lines (additions plus deletions). A larger count asks again.\n' "$N" "$N"
 ```
 
-The read below is the one `/pre-merge` and `/closeout` both run. It counts the way the Review-friendly Size dimension of `/pre-merge`'s review checklist does: additions plus deletions over `$BASE_REF...HEAD`, the base `/pre-merge` Phase 1 step 3 resolves, with a binary file counting as nothing.
+The read below is the one `/pre-merge` and `/closeout` both run. It counts the way the Review-friendly Size dimension of `/pre-merge`'s review checklist does: additions plus deletions from the base `/pre-merge` Phase 1 step 3 resolves to `HEAD`, with a binary file counting as nothing.
 
 ```bash
 # Is a Review-friendly Size Concern accepted at the branch's current size?
