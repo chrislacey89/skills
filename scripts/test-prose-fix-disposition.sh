@@ -39,6 +39,8 @@
 #      that added a check its finding never asked for). Item 5 rules out
 #      `git stash`: refs/stash is not a per-worktree ref, so a pop can apply
 #      another worktree's entry (#334 left push and pop allowed in the guard).
+#      Item 6 commits through the repo's hooks and reports a refused commit as
+#      `blocked` (#803; /pre-merge leaves lint and tests to the hooks).
 #
 # NOT PINNED: the number of kinds. A count here would be a second statement of
 # the list.
@@ -902,10 +904,13 @@ extract_brief_item() {
 }
 
 # brief_item_has <n> <label> <fixed string>... — every string is in item <n>.
+# With BRIEF_LEAD set, only the item's text above its first fenced block counts.
+BRIEF_LEAD=
 brief_item_has() {
     local n="$1" label="$2" text s missing=
     shift 2
     text="$(extract_brief_item "$fix_findings_skill" "$n")"
+    if [ -n "$BRIEF_LEAD" ]; then text="$(printf '%s\n' "$text" | awk '/^ *```/ { exit } { print }')"; fi
     [ -n "$text" ] || fatal "item $n of the fixer's brief not found in $fix_findings_skill"
     text="$(printf '%s\n' "$text" | tr '\n' ' ' | tr -s ' ')"
     for s in "$@"; do
@@ -918,6 +923,13 @@ brief_item_has 4 "item 4 bounds the fix by kind: existing constructs only, every
     "constructs that already appear in the repo" "literal" "needs a new construct"
 brief_item_has 5 "item 5 rules out the stash, which every worktree of the repo shares, and names the git archive copy instead" \
     "\`git stash\`" "\`git archive\`"
+# Item 6's own commit, above the fixup blocks: a refused commit has an outcome
+# there, and the fold trial's "Report any nonzero exit as \`blocked\`" below
+# it does not count for it.
+BRIEF_LEAD=1
+brief_item_has 6 "item 6 commits through the hooks, and a refused commit is reported blocked" \
+    "\`--no-verify\`" "\`blocked\`"
+BRIEF_LEAD=
 
 # ============================================================================
 

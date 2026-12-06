@@ -273,6 +273,10 @@ The fixer's instructions, in order:
    the tree. On the `sidecar` backend the message follows
    [references/state-backend.md](references/state-backend.md) § Commit messages. One commit per fix — a fix
    squashed together with another is a fix nobody can read separately.
+   Commit without `--no-verify` or `-n`. When a hook refuses the commit, fix
+   what it names if that stays inside the finding, and commit again.
+   Otherwise report **`blocked`**, relay the hook's output, and make **no
+   commit**.
    **When the lines the finding anchors on came from one commit on this
    branch, and the branch is unshared, make it a fixup of that commit.** Find
    it from the finding's file and line range:
