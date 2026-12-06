@@ -42,7 +42,12 @@
 #      fix-route sentence names /fix-findings and no other skill; the
 #      "Not an auto-fixer" row points there. A controller holding the ledger
 #      is otherwise left a route around the fix round's checks (#190).
-#   Each detector in 4 and 5 whose healthy result is zero hits is first run on
+#   7. "Fix one anyway": its label is one bold span in /pre-merge's menu
+#      paragraph; the record clause after it names the variable the
+#      round-count block sets, as round <that + 1>, and its template carries no
+#      finding number (#190); /fix-findings hands that variable to every
+#      re-run, not only under the unattended rounds (#347, #803).
+#   Each detector in 4 to 7 whose healthy result is zero hits is first run on
 #   a planted hit (it must fire) and a near miss (it must not), on text built
 #   here, before its zero on the real files is trusted
 #   (docs/solutions/testing-patterns/mechanism-generality-lags-the-pattern-2026-08-23.md).
@@ -304,6 +309,45 @@ assert_eq 1 "$(grep -cF 'records the ledger, hands back, and fixes nothing' <<<"
 not_row="$(grep -m1 '^- \*\*Not an auto-fixer\.\*\*' "$PM" || true)"
 need "$not_row" "/pre-merge's Not an auto-fixer row"
 assert_eq 1 "$(grep -cF 'Phase 5 Step 3 names the only fix route' <<<"$not_row" || true)" "the Not an auto-fixer row points at Phase 5 Step 3's fix route"
+
+# -----------------------------------------------------------------------------
+section "\"Fix one anyway\" carries the branch's own record"
+
+# The label is pinned here for the first time: one bold span, in the menu paragraph.
+anyway="$(grep -oE '\*\*Fix one anyway \([^*]+\)\*\*' <<<"$pm_menu" || true)"
+need "$anyway" "the Fix one anyway label in /pre-merge's menu paragraph"
+assert_eq 1 "$(printf '%s\n' "$anyway" | grep -c . || true)" "the menu paragraph has one Fix one anyway label"
+# The variable the round-count block sets in both backend arms.
+block_var="$(grep -oE '^ +[A-Z_]+=' <<<"$rounds_block" | tr -d ' =' | sort | uniq -d)"
+need "$block_var" "the variable the round-count block sets in both arms"
+# The record clause: the sentence after the label that holds a backticked "round <...>" template.
+record="$(awk '{ i = index($0, "**Fix one anyway ("); if (!i) exit; s = substr($0, i); n = split(s, p, /\. /); for (k = 1; k <= n; k++) if (index(p[k], "`round <")) { print p[k]; exit } }' <<<"$pm_menu")"
+need "$record" "the record clause after the Fix one anyway label"
+# shellcheck disable=SC2016  # the backticks are markdown being matched, not a command substitution
+assert_eq "$block_var" "$(grep -oE '`[A-Z_]+`' <<<"$record" | tr -d '`' | sort -u)" "the record clause names the ROUNDS variable the round-count block sets ($block_var)"
+# shellcheck disable=SC2016
+template="$(grep -oE '`round <[^`]+`' <<<"$record" || true)"
+need "$template" "the record template"
+# no_finding_number <text> — digits left once <placeholders> are removed. Healthy
+# is zero, so it is first run on a planted finding number and a near miss.
+no_finding_number() { printf '%s\n' "$1" | sed 's/<[^>]*>//g' | grep -cE '[0-9]' || true; }
+# shellcheck disable=SC2016
+assert_eq 1 "$(no_finding_number '`round <N>; finding 3 was raised on round <N>`')" "self-test: the finding-number detector fires on a planted number"
+# shellcheck disable=SC2016
+assert_eq 0 "$(no_finding_number '`round <ROUNDS + 1>; <X> of <Y>`')" "self-test: the finding-number detector is silent on numbers inside placeholders"
+assert_eq 0 "$(no_finding_number "$template")" "the record template carries no finding number"
+assert_eq 1 "$(grep -cE "round <$block_var \\+ 1>" <<<"$template" || true)" "the record states the next round as $block_var + 1"
+# /fix-findings hands ROUNDS to every re-run, not only under the unattended rounds.
+ff_comes="$(awk '/^## Handoff/ { h = 1 } h && /^- \*\*Comes next by default:\*\*/ { on = 1 } on && /^$/ { exit } on { print }' "$FF" | tr '\n' ' ' | tr -s ' ')"
+need "$ff_comes" "/fix-findings § Handoff's Comes next by default bullet"
+# shellcheck disable=SC2016
+hand="$(awk '{ n = split($0, p, /\. /); for (k = 1; k <= n; k++) if (index(p[k], "hand it the `ROUNDS`") || index(p[k], "Hand it the `ROUNDS`")) print p[k] }' <<<"$ff_comes")"
+need "$hand" "the sentence handing ROUNDS to the re-run"
+# shellcheck disable=SC2016
+case "${hand# }" in
+    'Hand it the `ROUNDS`'*'on every run'*) ok "/fix-findings hands ROUNDS to the re-run on every run, not only under the unattended rounds" ;;
+    *) bad "/fix-findings hands ROUNDS to the re-run on every run, not only under the unattended rounds" "got: $hand" ;;
+esac
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

@@ -1261,8 +1261,9 @@ from selecting findings, and what this exception has not shown, is
   dimensions on that delta with the tree readable around it, and replaces the
   existing stamp at the new head. Hand it the breaker verdicts as evidence, the
   finding numbers each commit closes, and Step 3's outcome lines, which it
-  records (`pre-merge/SKILL.md` Phase 4). Under § Unattended rounds, hand it
-  the `ROUNDS` the round-count block below set as well. There is no range to
+  records (`pre-merge/SKILL.md` Phase 4). Hand it the `ROUNDS` the
+  round-count block below set as well, on every run: its menu prices a further
+  round with it, and under § Unattended rounds it applies the cap to it. There is no range to
   hand it: it derives the range from the stamp, and falls back to the whole
   branch in the four states `pre-merge/SKILL.md` Phase 1 step 4 names. Then
   `/compound` if a lesson emerged — which commits onto the branch and hands
