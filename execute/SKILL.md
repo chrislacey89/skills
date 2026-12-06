@@ -263,7 +263,7 @@ install = "pnpm install"
 - [ ] Session is inside the worktree — `pwd` reports the worktree path (not the project root) because this session was started there by the hand-off, or, in the fallback only, entered it with `EnterWorktree { path }`. In an AFK/headless run, this item instead means the `cd <absolute-worktree-path> &&` prefix is being applied to every Bash call
 - [ ] `$CLAUDE_PROJECT_DIR` scoping correct — if the project references this env var in scripts, verify it resolves to the worktree path, not the primary repo
 - [ ] **Local git hooks are installed and their manager is on `PATH`** — `ls "$(git rev-parse --git-dir)/hooks/" | grep -v '\.sample$'` lists something, and the manager the repo declares (`lefthook`, `husky`, `pre-commit`, …) resolves. Hooks live in `.git/hooks`, which is **per-worktree and untracked**, so a fresh worktree inherits none of them — and the failure is silent in the worst direction: every commit succeeds, and every guarantee the repo documents at commit time simply did not run. If the manager is absent, either install it (`lefthook install`) or record in the Step 6 review notes that local gates were inactive for this branch, so nobody reads a green local run as the merge gate
-- [ ] Classification marker absent — `.claude/.tdd-active`, `.claude/.tdd-skipped`, `.claude/.lfg-active`, and `.claude/.post-review-edit` do not exist in the worktree (fresh slate; Step 3 creates one), except a `.claude/.post-review-edit` that names the checked-out branch: that is a `stamp release` in progress, and its record has to reach `/pre-merge` ([Releasing the lock](references/state-backend.md#releasing-the-lock)). The block below leaves that one and removes one that names another branch
+- [ ] Classification marker absent — `.claude/.tdd-active`, `.claude/.tdd-skipped`, `.claude/.lfg-active`, and `.claude/.post-review-edit` do not exist in the worktree (fresh slate; Step 3 creates one), except a `.claude/.post-review-edit` naming the checked-out branch, a `stamp release` in progress ([Releasing the lock](references/state-backend.md#releasing-the-lock)): the block below leaves that one and removes one naming another branch
 
 ```bash
 # Is a stamp release's record this branch's? Leaves it, or removes one another branch left.
@@ -1007,7 +1007,7 @@ Wait for the user to review and confirm. Items they flag as needing a fix go und
 
 All commits should already be done by this point. This step handles post-implementation cleanup and the transition to `/pre-merge`. It removes only the classification markers — it deliberately does **not** tear down the worktree or branch. That is `/closeout`'s job at the pipeline tail, after the PR merges; removing the worktree here would destroy the branch before it is reviewed and merged.
 
-Remove the classification markers. A `stamp release` record is moved aside rather than deleted, because on the `github` backend it is the release's only copy, and `/pre-merge` reads its head and reason when it re-reviews; the hook does not read the new name, and `/pre-merge`'s stamp removes it. A project set up before `/init-pipeline` § 6 reserved that name does not ignore it, and nothing re-runs § 6 for a path the hook does not read, so the block adds it to the repository's `info/exclude` as Step 0 does for `.claude/.session`.
+Remove the classification markers. A `stamp release` record is moved aside, not deleted ([Releasing the lock](references/state-backend.md#releasing-the-lock)).
 
 ```bash
 if [ -f "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit" ]; then

@@ -698,7 +698,7 @@ mkdir -p "$PROJECT_DIR/.claude" && printf 'by=%s\nat=%s\nhead=%s\nbranch=%s\n' "
 # A stamped branch carries no classification marker. /execute Step 6 removes
 # them, but a session that reached this review some other way may still hold one.
 rm -f "$PROJECT_DIR/.claude/.tdd-active" "$PROJECT_DIR/.claude/.tdd-skipped" "$PROJECT_DIR/.claude/.lfg-active" "$PROJECT_DIR/.claude/.post-review-edit"
-# A stamp release's record, moved aside by /execute Step 6, ends at the re-stamp.
+# A moved stamp release record ends here (references/state-backend.md).
 rm -f "$PROJECT_DIR/.claude/.release-pending"
 ```
 
@@ -763,7 +763,7 @@ mkdir -p "$PROJECT_DIR/.claude" && printf 'by=%s\nat=%s\nhead=%s\nbranch=%s\n' "
 # A stamped branch carries no classification marker. /execute Step 6 removes
 # them, but a session that reached this review some other way may still hold one.
 rm -f "$PROJECT_DIR/.claude/.tdd-active" "$PROJECT_DIR/.claude/.tdd-skipped" "$PROJECT_DIR/.claude/.lfg-active" "$PROJECT_DIR/.claude/.post-review-edit"
-# A stamp release's record, moved aside by /execute Step 6, ends at the re-stamp.
+# A moved stamp release record ends here (references/state-backend.md).
 rm -f "$PROJECT_DIR/.claude/.release-pending"
 ```
 

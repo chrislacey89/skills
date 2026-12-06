@@ -1757,6 +1757,12 @@ release_round_trip() {  # $1 = shell, $2 = backend
         "$at after Step 6: stamp released still prints the released head"
     assert_eq 'the user asked for a "copy" change' "$(r_run bash "$sidecar_sh" stamp released feature --reason 2>/dev/null || true)" \
         "$at after Step 6: stamp released --reason still prints the reason"
+    # Another branch's release in the hook's file does not hide this branch's
+    # moved record: each of the two files is read for the branch asked.
+    sed 's/^branch=.*/branch=other/' "$r.record" > "$r/$released_rel"
+    assert_eq "$stamped" "$(r_run bash "$sidecar_sh" stamp released feature 2>/dev/null || true)" \
+        "$at another branch's record in $released_rel: stamp released still reads $pending_rel"
+    rm -f "$r/$released_rel"
     assert_eq "review scope: post-stamp delta, from $stamped" \
         "$(r_run "$sh" -c "$(fill_block "$scope_step")" 2>/dev/null | grep '^review scope:' || true)" \
         "$at the next review starts at the released head"

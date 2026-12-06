@@ -86,9 +86,8 @@
 # else the top level, as the hook reads them. On the sidecar backend it first
 # commits the same record as reviews/released/<slug>.json, a directory of its
 # own because <branch>.released is itself a branch name; stamp write and stamp
-# clear remove it. On the github backend the marker is the only record; /execute
-# Step 6 moves it to .claude/.release-pending, which stamp released also reads
-# and /pre-merge's stamp removes.
+# clear remove it. On the github backend the marker is the only record; where it
+# lives until the re-stamp is docs/state-backend.md § Releasing the lock.
 #
 # fixrun. <sidecar>/fix-runs/<slug>.jsonl holds one line per /fix-findings fix
 # commit on the sidecar backend, {branch, run, sha, thread?, work?}, where the
@@ -1716,10 +1715,9 @@ lock_project() {
 
 # stamp_released <branch> [reason]: the head the branch's lock was released
 # at, or with "reason" the reason it was released for, or nothing. On the
-# sidecar backend both come from the committed record, which outlives the
-# cleanups that remove .claude/.post-review-edit before /pre-merge reads it.
+# sidecar backend both come from the committed record.
 stamp_released() {
-    local backend sc proj f key="${2:-head}" val=""
+    local backend sc proj f rec key="${2:-head}" val=""
     backend="$(cmd_backend stamp)" || exit 1
     if [ "$backend" = sidecar ]; then
         sc="$(do_resolve)" || exit 1
@@ -1728,12 +1726,13 @@ stamp_released() {
         val="$(jq -r --arg b "$1" --arg k "$key" 'select(.branch == $b) | .[$k] // empty' "$f" 2>/dev/null)" || return 0
     else
         proj="$(lock_project)" || refuse "stamp released: cannot find the project directory"
-        # /execute Step 6 moves the record to .release-pending, which the hook
-        # does not read, and /pre-merge's stamp removes it.
-        f="$proj/.claude/.post-review-edit"
-        [ -f "$f" ] || f="$proj/.claude/.release-pending"
-        [ -f "$f" ] || return 0
-        grep -qxF -- "branch=$1" "$f" || return 0
+        # Either file may hold it (docs/state-backend.md § Releasing the lock),
+        # and each may name another branch, so each is read for this one.
+        f=""
+        for rec in "$proj/.claude/.post-review-edit" "$proj/.claude/.release-pending"; do
+            if [ -f "$rec" ] && grep -qxF -- "branch=$1" "$rec"; then f="$rec"; break; fi
+        done
+        [ -n "$f" ] || return 0
         val="$(sed -n "s/^$key=//p" "$f")"
     fi
     if [ "$key" = reason ]; then

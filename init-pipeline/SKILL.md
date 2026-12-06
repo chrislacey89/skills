@@ -349,7 +349,7 @@ Append these lines if not already present:
 
 `.claude/.review-stamped` and `.claude/.fix-findings-active` are the post-review edit lock's two flags, also reserved here rather than created: `/pre-merge` Phase 4 writes the first beside the review-currency stamp and `/closeout` removes it at merge; `/fix-findings` writes the second when it loads and removes it when it reports. Both are transient, and a committed one would hold the lock open or shut across every future branch.
 
-`.claude/.release-pending` is a `stamp release` record that `/execute` Step 6 moved aside, reserved here rather than created: `sidecar.sh stamp released` reads it, the hook never does, and `/pre-merge`'s stamp removes it.
+`.claude/.release-pending` is a `stamp release` record that a marker cleanup moved aside, reserved here rather than created. The hook never reads it.
 
 `.claude/.session` is `/execute` Step 0's session marker, reserved here rather than created: it records which session is running `/execute` in this checkout, and Step 6 removes it. It is not a classification marker, and the hook never reads it.
 
