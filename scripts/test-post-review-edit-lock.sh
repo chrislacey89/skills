@@ -1836,5 +1836,74 @@ release_subdir() {
 }
 release_subdir
 
+# -----------------------------------------------------------------------------
+
+section "14. /execute Step 0 judges the lock by the flag, on the github backend too"
+
+# Step 0 keeps a review lock that belongs to the checked-out branch and removes
+# one left over from another. It used to ask the sidecar's stamp, which exists
+# only on the sidecar backend: on github the stamp is the PR body's marker, so a
+# re-run of /execute on the stamped branch removed that branch's own lock as
+# "left over". The flag is written the same way on both backends, so Step 0
+# reads the branch from it, and for a flag written before it carried one, asks
+# whether its head= is in this branch's history. The flag here is written by
+# /pre-merge's own write, and Step 0's block runs as documented.
+step0_lock="$(fenced_bash_block execute/SKILL.md 'review lock kept' || true)"
+[ -n "$step0_lock" ] || fatal "no review-lock block found in execute/SKILL.md Step 0"
+step0_lock="${step0_lock//<this skill\'s directory>\/references\/sidecar.sh/$sidecar_sh}"
+
+step0_case() {  # $1 = shell
+    local sh="$1" r="$scratch/step0-$1" reviewed out
+    git init -q -b main "$r"
+    printf '.claude/\n' > "$r/.git/info/exclude"
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" commit -q --allow-empty --no-verify -m "base $r"
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q -c feature
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" commit -q --allow-empty --no-verify -m "feature"
+    reviewed="$(git -C "$r" rev-parse HEAD)"
+    # shellcheck disable=SC2329,SC2317  # called by name below
+    s_run() {
+        ( cd "$r" && GIT_CONFIG_GLOBAL="$sc_gitconfig" SKILL_KIT_SIDECAR_ROOT="$r.sidecars" \
+            SKILL_KIT_RESEARCH_ARCHIVE="$scratch/archive" CLAUDE_PROJECT_DIR="$r" \
+            CLAUDE_CODE_SESSION_ID=session-stamper REVIEWED_SHA="$reviewed" "$sh" -c "$1" 2>&1 )
+    }
+    assert_eq github "$(s_run "bash '$sidecar_sh' backend stamp")" "[$sh] fixture: backend stamp answers github"
+    s_run "$stamp_write" >/dev/null
+    assert_eq "branch=feature" "$(grep '^branch=' "$r/$stamp_rel" 2>/dev/null || true)" \
+        "[$sh] /pre-merge's flag names the branch it stamped"
+    cp "$r/$stamp_rel" "$r.flag"
+
+    out="$(s_run "$step0_lock")"
+    assert_eq yes "$([ -f "$r/$stamp_rel" ] && echo yes || echo no)" "[$sh] on the stamped branch, Step 0 keeps its lock"
+    case "$out" in
+        *"review lock kept"*"session-stamper"*"stamp release feature"*) assert_eq ok ok "[$sh] …and says who locked it and how to release it" ;;
+        *) assert_eq "a kept line naming session-stamper and stamp release feature" "$out" "[$sh] …and says who locked it and how to release it" ;;
+    esac
+
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q -c next main
+    out="$(s_run "$step0_lock")"
+    assert_eq no "$([ -f "$r/$stamp_rel" ] && echo yes || echo no)" "[$sh] on another branch, the same lock is removed"
+    case "$out" in
+        *"review lock removed"*"feature"*"session-stamper"*"left over"*) assert_eq ok ok "[$sh] …and says whose lock it was and which branch it named" ;;
+        *) assert_eq "a removed line naming session-stamper and feature" "$out" "[$sh] …and says whose lock it was and which branch it named" ;;
+    esac
+
+    # A flag written before it named a branch: its head= decides.
+    grep -v '^branch=' "$r.flag" > "$r/$stamp_rel"
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q -c feature-more feature
+    out="$(s_run "$step0_lock")"
+    assert_eq yes "$([ -f "$r/$stamp_rel" ] && echo yes || echo no)" "[$sh] a flag with no branch= whose head is in this branch's history is kept"
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q next
+    out="$(s_run "$step0_lock")"
+    assert_eq no "$([ -f "$r/$stamp_rel" ] && echo yes || echo no)" "[$sh] a flag with no branch= whose head is not in this branch's history is removed"
+}
+step0_case bash
+if command -v zsh >/dev/null 2>&1; then
+    step0_case zsh
+elif [ -n "${CI:-}" ]; then
+    assert_eq "zsh on PATH" "zsh absent" "the Step 0 lock rows ran under zsh (CI is set, so a missing zsh fails)"
+else
+    printf '  SKIP zsh is not on PATH, so the Step 0 lock rows ran under bash only\n'
+fi
+
 printf '\n---\n%d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]] || exit 1

@@ -9,7 +9,7 @@
 # `built` and `pr_mode none` mean: /execute Step 6 writes `built`, /pre-merge
 # Phase 2 records one PR on every built slice of the branch, the Stamp only
 # choice records `pr_mode none` and a later Phase 2 then opens nothing, and
-# /execute Step 0 keeps a review lock whose stamp names the branch. A block
+# /execute Step 0 keeps a review lock whose flag names the branch. A block
 # that drifts from the others fails quietly: a slice is never closed at merge,
 # or a branch meant to stay local gets a PR. So each block is run here against
 # a real sidecar and a stubbed gh, and the state it leaves is read back with
@@ -329,18 +329,18 @@ for sh in $shells; do
     check "$sh: …and Phase 2 recorded no pr" "" "$(field "$S2" pr)"
 
     # -------------------------------------------------------------------------
-    section "$sh: /execute Step 0 keeps a review lock whose stamp names this branch"
+    section "$sh: /execute Step 0 keeps a review lock whose flag names this branch"
 
     mkproj guest
     mkdir -p "$P/.claude"
-    printf 'by=x\nat=2026-01-01T00:00:00Z\nhead=%s\n' "$(git -C "$P" rev-parse HEAD)" > "$P/.claude/.review-stamped"
+    printf 'by=x\nat=2026-01-01T00:00:00Z\nhead=%s\nbranch=elsewhere\n' "$(git -C "$P" rev-parse HEAD)" > "$P/.claude/.review-stamped"
     run "$sh" "$lock_block" ""
-    check "$sh: a lock with no stamp for this branch is removed" "" "$(ls -A "$P/.claude")"
+    check "$sh: a lock whose flag names another branch is removed" "" "$(ls -A "$P/.claude")"
     check "$sh: …and the block says it was left over" 1 "$(grep -c 'left over' <<<"$out")"
-    printf 'by=x\n' > "$P/.claude/.review-stamped"
+    printf 'by=x\nbranch=stack\n' > "$P/.claude/.review-stamped"
     (cd "$P" && bash "$SC" stamp write stack "$(git rev-parse HEAD)") >/dev/null 2>&1 || bad "$sh: fixture: stamp stack" "stamp write failed"
     run "$sh" "$lock_block" ""
-    check "$sh: a lock whose stamp names this branch is kept" ".review-stamped" "$(ls -A "$P/.claude")"
+    check "$sh: a lock whose flag names this branch is kept" ".review-stamped" "$(ls -A "$P/.claude")"
     check "$sh: …and the block names stamp release" 1 "$(grep -c 'stamp release stack' <<<"$out")"
     git -C "$P" checkout -q -b next
     run "$sh" "$lock_block" ""
@@ -352,7 +352,7 @@ for sh in $shells; do
     # clears that same file. This checkout's own .claude is not the hook's, so it is left.
     O="$tmp/other$n"
     mkdir -p "$O/.claude"
-    printf 'by=x\n' > "$O/.claude/.review-stamped"
+    printf 'by=x\nbranch=stack\n' > "$O/.claude/.review-stamped"
     git -C "$P" checkout -q stack
     CPD="$O"
     run "$sh" "$lock_block" ""
@@ -364,8 +364,8 @@ for sh in $shells; do
     check "$sh: …the printed stamp release clears the lock the block kept" "" "$([ -f "$O/.claude/.review-stamped" ] && echo left)"
     check "$sh: …and records the release beside it" yes "$([ -f "$O/.claude/.post-review-edit" ] && echo yes)"
     git -C "$P" checkout -q next
-    printf 'by=x\n' > "$O/.claude/.review-stamped"
-    printf 'by=x\n' > "$P/.claude/.review-stamped"
+    printf 'by=x\nbranch=stack\n' > "$O/.claude/.review-stamped"
+    printf 'by=x\nbranch=stack\n' > "$P/.claude/.review-stamped"
     run "$sh" "$lock_block" ""
     CPD=""
     check "$sh: …on an unstamped branch the leftover lock in that folder is removed" "" "$([ -f "$O/.claude/.review-stamped" ] && echo left)"
@@ -378,7 +378,7 @@ for sh in $shells; do
     git -C "$M" worktree add -q -b nest "$W" >/dev/null 2>&1 || bad "$sh: fixture: nested worktree" "worktree add failed"
     (cd "$W" && bash "$SC" stamp write nest "$(git rev-parse HEAD)") >/dev/null 2>&1 || bad "$sh: fixture: stamp nest" "stamp write failed"
     rm -f "$M/.claude/.review-stamped"
-    printf 'by=x\n' > "$M/.claude/.review-stamped"
+    printf 'by=x\nbranch=nest\n' > "$M/.claude/.review-stamped"
     P="$W"; CPD="$M"
     run "$sh" "$lock_block" ""
     check "$sh: CLAUDE_PROJECT_DIR containing the checkout: the stamped branch keeps the lock in that folder" yes "$([ -f "$M/.claude/.review-stamped" ] && echo yes)"
