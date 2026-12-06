@@ -17,8 +17,8 @@
 #
 # /pre-merge's next-step menu marks /closeout recommended only after a read of
 # the preconditions /closeout Step 2 stops on (unpushed commits; the PR's
-# mergeable, mergeStateStatus and reviewDecision); that read runs here too,
-# against a pushed branch and a stubbed gh.
+# mergeable, mergeStateStatus and reviewDecision); that read runs here too, on
+# both stamp backends, against a pushed branch and a stubbed gh.
 #
 # Agents run these blocks in zsh, which does not word-split an unquoted
 # expansion, so every block runs in both shells
@@ -404,7 +404,7 @@ done
 # -----------------------------------------------------------------------------
 section "the /closeout-preconditions read before the menu"
 
-# A project on the github backend (no sidecar) whose branch is pushed to a bare origin.
+# A project with no sidecar (the github backend) whose branch is pushed to a bare origin.
 CP="$tmp/pre"
 git init -q --bare "$tmp/pre-origin.git"
 git init -q "$CP"
@@ -415,8 +415,7 @@ git -C "$CP" commit -q --allow-empty -m "Add the totals report"
 git -C "$CP" push -q -u origin feat 2>/dev/null || bad "fixture: push feat" "git push failed"
 # run_pre <shell> — the block with its placeholders filled, in $CP; GH_VIEW and GH_VIEW_FAIL pass through.
 run_pre() {
-    local b="${pre_block//<this skill\'s directory>\/references\/sidecar.sh/$SC}"
-    b="${b//PR=\"<the PR number Phase 2 created or found>\"/PR=\"7\"}"
+    local b="${pre_block//PR=\"<the PR number Phase 2 created or found>\"/PR=\"7\"}"
     : > "$tmp/calls"
     out="$(cd "$CP" && GH_CALLS="$tmp/calls" PATH="$tmp/bin:$PATH" "$1" -c "$b" 2>"$tmp/stderr")"; rc=$?
     err="$(cat "$tmp/stderr")"
@@ -431,6 +430,8 @@ for sh in $shells; do
     check "$sh: a blocked PR is not ready, and says why" "closeout: not ready: mergeStateStatus is BLOCKED" "$out"
     GH_VIEW="MERGEABLE CLEAN CHANGES_REQUESTED" run_pre "$sh"
     check "$sh: changes requested is not ready" "closeout: not ready: review is CHANGES_REQUESTED" "$out"
+    GH_VIEW="MERGEABLE CLEAN REVIEW_REQUIRED" run_pre "$sh"
+    check "$sh: a clean PR still waiting on a required review is not ready" "closeout: not ready: review is REVIEW_REQUIRED" "$out"
     GH_VIEW="CONFLICTING DIRTY APPROVED" run_pre "$sh"
     check "$sh: a conflicting PR is not ready" "closeout: not ready: the PR is not mergeable (CONFLICTING)" "$out"
     GH_VIEW="UNKNOWN UNKNOWN " run_pre "$sh"
@@ -442,7 +443,22 @@ done
 git -C "$CP" commit -q --allow-empty -m "Polish the totals report"
 for sh in $shells; do
     GH_VIEW="MERGEABLE CLEAN APPROVED" run_pre "$sh"
-    check "$sh: an unpushed commit is not ready, and the PR is not read" "closeout: not ready: 1 commit(s) not pushed|" "$out|$(cat "$tmp/calls")"
+    check "$sh: an unpushed commit is not ready, names git push, and the PR is not read" "closeout: not ready: 1 commit(s) not pushed; git push clears it|" "$out|$(cat "$tmp/calls")"
+done
+git -C "$CP" push -q 2>/dev/null || bad "fixture: push the polish commit" "git push failed"
+# The sidecar backend: the branch can still have a PR the forge holds, so the
+# block reads it the same way, and a read that fails is never "ready".
+git -C "$CP" update-ref refs/remotes/origin/main "$(git -C "$CP" rev-list --max-parents=0 HEAD)"
+(cd "$CP" && bash "$SC" init --name pre --mode guest --write sidecar --in-tree-path none --no-migrate-archive >/dev/null 2>&1) \
+    || bad "fixture: init the preconditions project's sidecar" "sidecar.sh init failed"
+check "fixture: the preconditions project is on the sidecar stamp backend" sidecar "$(cd "$CP" && bash "$SC" backend stamp 2>/dev/null)"
+for sh in $shells; do
+    GH_VIEW="MERGEABLE CLEAN CHANGES_REQUESTED" run_pre "$sh"
+    check "$sh: sidecar: the PR is read, and changes requested is not ready" "closeout: not ready: review is CHANGES_REQUESTED" "$out"
+    GH_VIEW="MERGEABLE CLEAN APPROVED" run_pre "$sh"
+    check "$sh: sidecar: pushed, mergeable, approved: ready" "closeout: ready" "$out"
+    GH_VIEW_FAIL=1 run_pre "$sh"
+    check "$sh: sidecar: a PR the forge will not answer for exits 1, unread, and never prints ready" "1 1 0" "$rc $(grep -c '^closeout preconditions unread: gh pr view failed' <<<"$err") $(grep -c 'closeout: ready' <<<"$out")"
 done
 git -C "$CP" checkout -q -b local-only
 for sh in $shells; do
