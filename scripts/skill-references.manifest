@@ -91,3 +91,4 @@ docs/state-backend.md      compound
 tdd/tests.md               pre-merge
 tdd/tests.md               execute
 tdd/tests.md               fix-findings
+git-guardrails-claude-code/scripts/block-dangerous-git.sh  execute

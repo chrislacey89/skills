@@ -1201,19 +1201,31 @@ assert_eq 'pr view 4821 --json body,headRefOid' "$(cat "$sc_gh_dir/calls")" \
 # missing or differs from the bundled one fails open on a sidecar-only stamp, so
 # the documented block is run, not restated. The block is extracted from the skill
 # and its install-path placeholder pointed at the bundled copy the suite uses.
-chk_block="$(awk '/^```bash$/ {b=1; buf=""; next} /^```$/ {if (b && buf ~ /guard-sidecar-stale/) printf "%s", buf; b=0; next} b {buf = buf $0 "\n"}' "$repo_root/execute/SKILL.md")"
+# The guard script is compared too: it changes on its own (#256, #349, #559
+# each added refusals), so a matching sidecar.sh beside an older guard is an
+# install that lacks the pack's current refusal set and reports nothing. The
+# guard placeholder is pointed at /execute's own bundled copy, so a copy the
+# manifest stopped shipping fails the current row.
+chk_block="$(awk '/^```bash$/ {b=1; buf=""; next} /^```$/ {if (b && buf ~ /guard-stale/) printf "%s", buf; b=0; next} b {buf = buf $0 "\n"}' "$repo_root/execute/SKILL.md")"
 [[ -n "$chk_block" ]] || fatal "no guard resolver check block found in execute/SKILL.md Step 0"
 chk_block="${chk_block//<this skill\'s directory>\/references\/sidecar.sh/$bundled_sidecar}"
-run_chk() { CLAUDE_PROJECT_DIR="$1" bash -c "$chk_block"; }
+chk_block="${chk_block//<this skill\'s directory>\/references\/block-dangerous-git.sh/$repo_root/execute/references/block-dangerous-git.sh}"
+[[ "$chk_block" != *"<this skill"* ]] || fatal "the guard resolver check names a bundled path this suite does not fill in"
+run_chk() { CLAUDE_PROJECT_DIR="$1" bash -c "$chk_block" 2>"$sc_tmp/chk.err"; }
 chk_proj="$sc_tmp/chk"
 mkdir -p "$chk_proj/.claude/hooks"
 assert_eq guard-absent "$(run_chk "$chk_proj")" 'no guard installed: the resolver check reports guard-absent'
 cp "$script" "$chk_proj/.claude/hooks/block-dangerous-git.sh"
-assert_eq guard-sidecar-stale "$(run_chk "$chk_proj")" 'a guard with no sidecar.sh beside it is reported stale'
+assert_eq guard-stale "$(run_chk "$chk_proj")" 'a guard with no sidecar.sh beside it is reported stale'
+assert_eq 'stale: sidecar.sh' "$(cat "$sc_tmp/chk.err")" '…naming sidecar.sh on stderr'
 cp "$bundled_sidecar" "$chk_proj/.claude/hooks/sidecar.sh"
-assert_eq guard-sidecar-current "$(run_chk "$chk_proj")" 'a guard whose sidecar.sh matches the bundled copy is current'
+assert_eq guard-current "$(run_chk "$chk_proj")" 'a guard whose two files match the bundled copies is current'
 echo '# drift' >> "$chk_proj/.claude/hooks/sidecar.sh"
-assert_eq guard-sidecar-stale "$(run_chk "$chk_proj")" 'a guard whose sidecar.sh differs from the bundled copy is reported stale'
+assert_eq guard-stale "$(run_chk "$chk_proj")" 'a guard whose sidecar.sh differs from the bundled copy is reported stale'
+cp "$bundled_sidecar" "$chk_proj/.claude/hooks/sidecar.sh"
+echo '# older refusal set' >> "$chk_proj/.claude/hooks/block-dangerous-git.sh"
+assert_eq guard-stale "$(run_chk "$chk_proj")" 'a matching sidecar.sh beside a guard script that differs from the bundled one is reported stale'
+assert_eq 'stale: block-dangerous-git.sh' "$(cat "$sc_tmp/chk.err")" '…naming block-dangerous-git.sh on stderr'
 
 unset GIT_CONFIG_NOSYSTEM GIT_CONFIG_GLOBAL SKILL_KIT_SIDECAR_ROOT SKILL_KIT_RESEARCH_ARCHIVE
 rm -rf "$sc_tmp"

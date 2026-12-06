@@ -389,21 +389,28 @@ fi
 
 `GATE_TERMS` and `GATE_SENTINELS` are the whole of that claim. `scripts/test-lfg-marker.sh` section 7 pins `GATE_TERMS` against the hook's clause 1 and section 10 pins `GATE_SENTINELS` against the hook's sentinel lines, so a marker or a sentinel added to the hook and not to its list (or the reverse, for a sentinel) fails the suite in the commit that adds it. That replaces the rule this paragraph used to state in prose — *give the boundary its own term, in the commit that introduces it* — which chrislacey89/skills#370 read and did not follow, shipping `.claude/.lfg-active` with no distribution term and leaving it inert in every project installed before it (chrislacey89/skills#385). A distribution boundary that is neither a new path nor a new sentinel still has no mechanism: a change that should reach existing installs and adds neither is invisible to this gate, as the paragraph above says.
 
-**Guard resolver check.** `/git-guardrails-claude-code` installs `block-dangerous-git.sh` with a copy of `sidecar.sh` beside it, and the guard reads a sidecar review stamp through that copy. The copy updates only when someone re-runs that skill, so a guard installed before the resolver existed has none, and one whose copy has fallen behind the stamp format finds no stamp. Both fail open: the merge goes through unchecked, on exactly the guest repos whose PR body never carries a stamp. This check compares the project's copy with this skill's bundled one.
+**Guard resolver check.** `/git-guardrails-claude-code` installs `block-dangerous-git.sh` with a copy of `sidecar.sh` beside it, and the guard reads a sidecar review stamp through that copy. The copy updates only when someone re-runs that skill, so a guard installed before the resolver existed has none, and one whose copy has fallen behind the stamp format finds no stamp. Both fail open: the merge goes through unchecked, on exactly the guest repos whose PR body never carries a stamp. The guard script changes on its own too, and an install older than the pack's lacks the refusals added since. This check compares both of the project's files with this skill's bundled copies and names any that differ on stderr.
 
 ```bash
 GUARD_DIR="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/.claude/hooks"
 BUNDLED="<this skill's directory>/references/sidecar.sh"
+BUNDLED_GUARD="<this skill's directory>/references/block-dangerous-git.sh"
 if [ ! -f "$GUARD_DIR/block-dangerous-git.sh" ]; then
   echo "guard-absent"
-elif cmp -s "$BUNDLED" "$GUARD_DIR/sidecar.sh"; then
-  echo "guard-sidecar-current"
 else
-  echo "guard-sidecar-stale"
+  stale=""
+  cmp -s "$BUNDLED" "$GUARD_DIR/sidecar.sh" || stale="$stale sidecar.sh"
+  cmp -s "$BUNDLED_GUARD" "$GUARD_DIR/block-dangerous-git.sh" || stale="$stale block-dangerous-git.sh"
+  if [ -z "$stale" ]; then
+    echo "guard-current"
+  else
+    echo "guard-stale"
+    echo "stale:$stale" >&2
+  fi
 fi
 ```
 
-`guard-sidecar-stale` means tell the user and offer to re-run `/git-guardrails-claude-code` at project scope, which copies the pair afresh; in an AFK iteration, record it in the Step 6 review notes instead. It does not hold Step 1. `guard-absent` and `guard-sidecar-current` proceed. A guard installed at global scope is not inspected here. `scripts/test-git-guardrails.sh` runs this block against all three cases.
+`guard-stale` means tell the user which file differs and offer to re-run `/git-guardrails-claude-code` at project scope, which copies the pair afresh; in an AFK iteration, record it in the Step 6 review notes instead. A guard the user edited locally reports stale too, and the re-run is theirs to decline. It does not hold Step 1. `guard-absent` and `guard-current` proceed. A guard installed at global scope is not inspected here. `scripts/test-git-guardrails.sh` runs this block against each case.
 
 **TDD classification gate.** Step 3 requires classifying the work before writing any code. `/tdd` creates `.claude/.tdd-active` with a `!` command the harness runs when the skill loads, without the model, except in auto mode for a command that would need approval, where the skill loads with an instruction for the model to run it instead ([Claude Code skills docs](https://code.claude.com/docs/en/skills)), so count the marker as created once its `TDD marker created` line has printed; visual frontend creates `.claude/.tdd-skipped`; `/lfg` creates `.claude/.lfg-active`; `sidecar.sh stamp release` creates `.claude/.post-review-edit`. A PreToolUse hook blocks all `.ts` file writes unless one of these markers exists. Step 6 removes every one of them after commit.
 
