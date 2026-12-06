@@ -1910,14 +1910,38 @@ step0_case() {  # $1 = shell
     assert_eq "1|" "$(grep -c '^## Repo profile' <<<"$out" || true)|$(grep '^Review lock:' <<<"$out" || true)" \
         "[$sh] with no lock, sidecar.sh profile prints its block and no lock line"
 
-    # A flag written before it named a branch: its head= decides.
-    grep -v '^branch=' "$r.flag" > "$r/$stamp_rel"
-    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q -c feature-more feature
-    out="$(s_run "$step0_lock")"
-    assert_eq yes "$([ -f "$r/$stamp_rel" ] && echo yes || echo no)" "[$sh] a flag with no branch= whose head is in this branch's history is kept"
-    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q next
-    out="$(s_run "$step0_lock")"
-    assert_eq no "$([ -f "$r/$stamp_rel" ] && echo yes || echo no)" "[$sh] a flag with no branch= whose head is not in this branch's history is removed"
+    # A flag with no branch= line (written before the flag carried one) or an
+    # empty one (a stamp on a detached HEAD) names no branch, so only a HEAD
+    # equal to its head= keeps it. An ancestor test would keep it on the base
+    # after a --no-ff merge of the reviewed branch, and on every branch cut from
+    # there, and print a stamp release for a branch that has no stamp.
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q -c merged main
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" merge -q --no-ff --no-verify -m "merge feature" feature
+    local form
+    for form in absent empty; do
+        if [ "$form" = absent ]; then
+            grep -v '^branch=' "$r.flag" > "$r.oldflag"
+        else
+            sed 's/^branch=.*/branch=/' "$r.flag" > "$r.oldflag"
+        fi
+        cp "$r.oldflag" "$r/$stamp_rel"
+        GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q feature
+        out="$(s_run "$step0_lock")"
+        assert_eq yes "$([ -f "$r/$stamp_rel" ] && echo yes || echo no)" "[$sh] branch= $form, head= is HEAD: the lock is kept"
+        case "$out" in
+            *"names"*) assert_eq "a kept line that does not say the flag names a branch" "$out" "[$sh] …and the kept line says it carries no branch" ;;
+            *"review lock kept: it carries no branch, and its head is this checkout's HEAD"*"session-stamper"*) assert_eq ok ok "[$sh] …and the kept line says it carries no branch" ;;
+            *) assert_eq "a kept line saying it carries no branch" "$out" "[$sh] …and the kept line says it carries no branch" ;;
+        esac
+        GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q merged
+        out="$(s_run "$step0_lock")"
+        assert_eq no "$([ -f "$r/$stamp_rel" ] && echo yes || echo no)" \
+            "[$sh] branch= $form, on the base after a --no-ff merge of the reviewed branch: the lock is removed"
+        case "$out" in
+            *"review lock removed"*"carries no branch"*"session-stamper"*) assert_eq ok ok "[$sh] …and the removed line says it carries no branch" ;;
+            *) assert_eq "a removed line saying it carries no branch" "$out" "[$sh] …and the removed line says it carries no branch" ;;
+        esac
+    done
 }
 step0_case bash
 if command -v zsh >/dev/null 2>&1; then
