@@ -1404,9 +1404,16 @@ section "/execute on a work item: the start block records the branch on every ta
 # shellcheck disable=SC2016  # the needle is the skill's literal text
 start_block="$(skill_block "$EXEC" 'work set "$W" start_sha')"
 [ -n "$start_block" ] || bad "execute/SKILL.md carries the start block" "not found"
-# start <shell> <W-id>: run the extracted block in <shell>. Agents use bash and
-# zsh, so each shell gets its own slices and its own branches.
-start() { (cd "$P" && "$1" -c "${start_block//W=\"W-<n>\"/W=\"$2\"}" >/dev/null 2>"$tmp/stderr"); rc=$?; }
+# start <shell> <W-id> [<stacked-on>]: run the extracted block in <shell>, its
+# STACKED_ON placeholder filled with <stacked-on> (empty by default). Agents use
+# bash and zsh, so each shell gets its own slices and its own branches.
+stacked_ph='STACKED_ON="<the sibling slice branch this slice was branched from, else empty>"'
+case "$start_block" in *"$stacked_ph"*) ;; *) bad "the start block carries the STACKED_ON placeholder" "not found" ;; esac
+start() {
+    local b="${start_block//W=\"W-<n>\"/W=\"$2\"}"
+    b="${b//"$stacked_ph"/STACKED_ON=\"${3:-}\"}"
+    (cd "$P" && "$1" -c "$b" >/dev/null 2>"$tmp/stderr"); rc=$?
+}
 field() { (cd "$P" && bash "$SC" work view "$1" --json | jq -r ".$2 // empty"); }
 
 for sh in $gate_shells; do
@@ -1417,6 +1424,7 @@ for sh in $gate_shells; do
     first_start="$(field "$sw" start_sha)"
     check "the first run records start_sha ($sh)" "$(git -C "$P" rev-parse HEAD)" "$first_start"
     check "the first run records the branch ($sh)" "slice-one-$sh" "$(field "$sw" branch)"
+    check "a slice branched from the base records no base ($sh)" "" "$(field "$sw" base)"
     git -C "$P" commit -q --allow-empty -m "slice work"
     git -C "$P" checkout -q -b "slice-one-moved-$sh"
     start "$sh" "$sw"
@@ -1435,6 +1443,18 @@ for sh in $gate_shells; do
     check "an unborn HEAD fails the start block rather than recording nothing ($sh)" 1 "$rc"
     check "an unborn HEAD records no start_sha ($sh)" "" "$(field "$sw" start_sha)"
     git -C "$P" checkout -q -f "slice-one-moved-$sh"
+    # A slice stacked on a sibling's branch records that branch as its base,
+    # which base-ref reads; a later run with the placeholder empty keeps it.
+    sw="$(cd "$P" && bash "$SC" work create --kind slice --parent W-1 --body-file "$tmp/xslice.md")"
+    git -C "$P" checkout -q -b "slice-two-$sh"
+    start "$sh" "$sw" "slice-one-moved-$sh"
+    check "a stacked slice's start block exits 0 ($sh)" 0 "$rc"
+    check "a stacked slice records its sibling's branch as base ($sh)" "slice-one-moved-$sh" "$(field "$sw" base)"
+    start "$sh" "$sw"
+    check "a later run with STACKED_ON empty keeps the base ($sh)" "slice-one-moved-$sh" "$(field "$sw" base)"
+    start "$sh" "$sw" "no-such-branch-$sh"
+    check "a base that resolves to no branch fails the start block ($sh)" 1 "$rc"
+    git -C "$P" checkout -q "slice-one-moved-$sh"
 done
 clean "the start block leaves the project clean" "$P"
 

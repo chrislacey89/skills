@@ -78,7 +78,7 @@ Every write commits inside the sidecar and never pushes. No verb writes to the p
 
 ## The base branch
 
-`bash "$SC" base-ref [--name]` answers the base a review measures against. An open PR for the current branch comes first: its base is read with `gh pr view` ([gh pr view](https://cli.github.com/manual/gh_pr_view)) on a GitHub remote whose `backend stamp` answers `github`, and nowhere else, so a guest repo and a repo on another forge never reach `gh` through it. With no `gh`, a failed read, or no open PR, it answers as before: the declared `base_ref`, then the `origin/HEAD` default.
+`bash "$SC" base-ref [--name] [--no-pr]` answers the base a review measures against. An open PR for the current branch comes first: its base is read with `gh pr view` ([gh pr view](https://cli.github.com/manual/gh_pr_view)) on a GitHub remote whose `backend stamp` answers `github`, and nowhere else, so a guest repo and a repo on another forge never reach `gh` through it. With no `gh`, a failed read, or no open PR, it reads the `base` recorded on the work items below, then the declared `base_ref`, then the `origin/HEAD` default. `--no-pr` skips the PR and the work item, for a caller that wants the repo's base rather than this branch's. `profile` prints where the answer came from on its `Base ref:` line: this branch's open PR, a work item, the declared `base_ref`, or the default.
 
 ## Releasing the lock
 
@@ -110,7 +110,7 @@ An id is never a bare `#N`. A `#N` names a GitHub issue or PR, and on a guest re
 | Replace the body | `gh issue edit <n> --body-file f` | `work edit W-n --body-file f` |
 | Comment | `gh issue comment <n> --body-file f` | `work comment W-n --body-file f` |
 | Record a decomposition | a `Decomposed into: #…` comment | `work set W-n decomposed_into W-2,W-3` |
-| Maturity, state, PR, PR mode, branch, reviewed SHA | labels, `gh issue close`, the PR body and its head branch | `work set W-n <maturity\|state\|pr\|pr_mode\|branch\|reviewed_sha> <value>` |
+| Maturity, state, PR, PR mode, branch, base, reviewed SHA | labels, `gh issue close`, the PR body, its head branch and its base branch | `work set W-n <maturity\|state\|pr\|pr_mode\|branch\|base\|reviewed_sha> <value>` |
 | Record a lesson | nothing; `/compound` skips it | `work lesson W-n <lesson-path>` (adds the path once; works on a closed item) |
 | Close | `gh issue close <n>` | `work close W-n [--superseded-by W-m]` |
 | List | `gh issue list …` | `work list [--kind] [--parent W-n] [--branch <name>] [--unblocked] [--state open\|built\|closed\|all]` (ids, one per line; open by default, and `open` lists every item not closed, `built` among them) |
@@ -129,6 +129,8 @@ A work item's `state` is `open`, `built`, or `closed`, and `work set` refuses an
 A work item's `pr_mode` says whether its branch gets a PR of its own: `pr`, the default when the field is absent, or `none` for a branch that is stacked under another or stays local. `/pre-merge`'s **Stamp only** choice writes `none`, and Phase 2 then opens no PR for a branch with such an item. `work pr-mode [W-n] --branch <name>` is the one read of it, which Phase 2 and the menu after it both make: it prints `none W-n` when that item, or an item not closed on the branch, records `none`, and `pr` otherwise. It is a separate field because `pr` holds a PR or nothing. Stamp only exists only on the `sidecar` stamp backend: on `github` the stamp is in the PR body, so a branch with no PR has nowhere to keep one.
 
 A work item's `branch` is the branch it is being built on. `/execute` writes it when the slice starts and `/pre-merge` Phase 2 writes it again before the PR. `work list --branch <name>` prints the items on a branch, and it can print more than one: slices can share a long-lived branch, and a branch name is reused after a merge. A caller that needs one item checks that it got exactly one.
+
+A work item's `base` is the branch a stacked slice was branched from: a sibling slice's branch, not the repo's base. `/execute` Step 0 writes it when it branches the slice from that sibling, and `work set` refuses a name that does not resolve as `origin/<name>` or `<name>`. `base-ref` reads it, as [The base branch](#the-base-branch) says, from the items not closed whose `branch` is the one checked out: items that record different bases make it refuse and name each one, and a base that no longer resolves, because its PR merged and the branch was pruned, is named on stderr and skipped. An item with no `base` was branched from the repo's base. `work view` shows the field and `trace` prints a `base` line; `work list`, `--unblocked`, a dependent's blockers, and the parent PRD's close offer do not read it.
 
 A work item's `lessons` lists the lessons it taught. `/compound` Phase 5's work-item block adds them with `work lesson`, and states when it records. A path inside the project's tree is stored relative to its top level, and any other path is stored absolute. The list format splits on commas, so a path with a comma, a space, or a bracket is refused.
 

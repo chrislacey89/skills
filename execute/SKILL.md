@@ -324,11 +324,15 @@ else
 fi
 B="$(git branch --show-current)"
 [ -z "$B" ] || bash "$SC" work set "$W" branch "$B"
+STACKED_ON="<the sibling slice branch this slice was branched from, else empty>"
+[ -z "$STACKED_ON" ] || bash "$SC" work set "$W" base "$STACKED_ON" || { echo "base not recorded on $W" >&2; exit 1; }
 ```
 
-The last two lines record the checked-out branch as the item's `branch` on every run of this block, not only the first, so an item whose start is already recorded still gets it and an item that moved to another branch is corrected. `sidecar.sh trace` and `work list --branch` read it. The field says where the item is being built, and it does not identify the item: several slices can share a branch, and a branch name is reused after a merge.
+The `branch` lines record the checked-out branch as the item's `branch` on every run of this block, not only the first, so an item whose start is already recorded still gets it and an item that moved to another branch is corrected. `sidecar.sh trace` and `work list --branch` read it. The field says where the item is being built, and it does not identify the item: several slices can share a branch, and a branch name is reused after a merge.
 
-On the `github` backend there is no work item to hold either field, and `range` reviews from the base.
+The `STACKED_ON` lines record the sibling branch as the item's `base` when this slice was branched from one (above). `sidecar.sh base-ref` then answers that branch on this one, so `/pre-merge`'s ranges and its PR target the sibling without anyone typing it in ([references/state-backend.md](references/state-backend.md) § Work items). Leave it empty for a slice branched from the repo's base, and on a later run, which keeps the base already recorded.
+
+On the `github` backend there is no work item to hold these fields, and `range` reviews from the base.
 
 **Ralph auto-detection gate.** Evaluate all three conditions:
 
