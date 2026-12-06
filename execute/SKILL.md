@@ -410,11 +410,11 @@ else
 fi
 ```
 
-`guard-stale` means tell the user which file differs and offer to re-run `/git-guardrails-claude-code` at project scope, which copies the pair afresh; in an AFK iteration, record it in the Step 6 review notes instead. A guard the user edited locally reports stale too, and the re-run is theirs to decline. It does not hold Step 1. `guard-absent` and `guard-current` proceed. A guard installed at global scope is not inspected here. `scripts/test-git-guardrails.sh` runs this block against each case.
+`guard-stale` means tell the user which file differs and offer to re-run `/git-guardrails-claude-code` at project scope, which copies the pair afresh; in an AFK iteration, record it in the Step 6 review notes instead. A guard the user edited locally reports stale too, and the re-run replaces the installed script, local edits included, so it is theirs to decline. It does not hold Step 1. `guard-absent` and `guard-current` proceed. A guard installed at global scope is not inspected here. `scripts/test-git-guardrails.sh` runs this block against each case.
 
-**TDD classification gate.** Step 3 requires classifying the work before writing any code. `/tdd` creates `.claude/.tdd-active` with a `!` command the harness runs when the skill loads, without the model, except in auto mode for a command that would need approval, where the skill loads with an instruction for the model to run it instead ([Claude Code skills docs](https://code.claude.com/docs/en/skills)), so count the marker as created once its `TDD marker created` line has printed; visual frontend creates `.claude/.tdd-skipped`; `/lfg` creates `.claude/.lfg-active`; `sidecar.sh stamp release` creates `.claude/.post-review-edit`. A PreToolUse hook blocks all `.ts` file writes unless one of these markers exists. Step 6 removes every one of them after commit.
+**TDD classification gate.** Step 3 requires classifying the work before writing any code. `/tdd` creates `.claude/.tdd-active` with a `!` command the harness runs when the skill loads, without the model, except in auto mode for a command that would need approval, where the skill loads with an instruction for the model to run it instead ([Claude Code skills docs](https://code.claude.com/docs/en/skills)), so count the marker as created once its `TDD marker created` line has printed; visual frontend creates `.claude/.tdd-skipped`; `/lfg` creates `.claude/.lfg-active`; `sidecar.sh stamp release` creates `.claude/.post-review-edit`. A PreToolUse hook blocks all `.ts` file writes unless one of these markers exists, the skip marker only while its record holds, as `/init-pipeline` § 2 states. Step 6 removes every one of them after commit.
 
-**Trivial-task exception.** A single-commit cleanup unrelated to active feature work may skip classification by writing `.claude/.tdd-skipped` with the block in the rule below, which marks it `kind=trivial` so it stops counting after its one commit. The four conditions that all have to hold, and what to do when one does not, are stated once in [references/trivial-task-rule.md](references/trivial-task-rule.md).
+**Trivial-task exception.** A single-commit cleanup unrelated to active feature work may skip classification by writing `.claude/.tdd-skipped` with the block in the rule below. The four conditions that all have to hold, and what to do when one does not, are stated once in [references/trivial-task-rule.md](references/trivial-task-rule.md).
 
 **Assumptions validation gate.** If the task is a GitHub issue with an "Assumptions from Parent PRD" section, spend 60 seconds checking each listed assumption against current reality before proceeding. For each:
 
@@ -664,7 +664,7 @@ REASON="<one line: why this work is visual, layout, styling, or copy only>"
 mkdir -p "$ROOT/.claude" && printf 'reason=%s\nat=%s\nbranch=%s\nhead=%s\n' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git -C "$ROOT" branch --show-current)" "$(git -C "$ROOT" rev-parse -q --verify HEAD)" > "$ROOT/.claude/.tdd-skipped"
 ```
 
-A PreToolUse hook blocks all `.ts` file writes unless one of these markers exists. Do not write implementation code until you have classified the work. The hook counts the skip marker only while it records a reason and names the checked-out branch, and it appends each write the marker lets through as a `wrote=` line, which Step 6 hands to the reviewer.
+A PreToolUse hook blocks all `.ts` file writes unless one of these markers exists, the skip marker only while its record holds, as `/init-pipeline` § 2 states. Do not write implementation code until you have classified the work.
 
 If `/tdd` is not available, follow this minimum discipline:
 

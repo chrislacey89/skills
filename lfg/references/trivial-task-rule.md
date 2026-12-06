@@ -20,4 +20,4 @@ REASON="<one line: why this change is trivial>"
 mkdir -p "$ROOT/.claude" && printf 'reason=%s\nkind=trivial\nat=%s\nbranch=%s\nhead=%s\n' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git -C "$ROOT" branch --show-current)" "$(git -C "$ROOT" rev-parse -q --verify HEAD)" > "$ROOT/.claude/.tdd-skipped"
 ```
 
-`kind=trivial` makes the marker expire: the classification hook stops counting it once `HEAD` is no longer its `head=` line, so it covers the one commit and no more.
+`kind=trivial` limits the marker to this one commit; `/init-pipeline` § 2 states how the classification hook reads the record.
