@@ -15,7 +15,9 @@
 # The refusals are run too: zero matches close nothing, a github backend
 # touches nothing, and a pr recorded on a
 # PRD closes nothing: the parent PRD is reported, never closed, and its close
-# stays the user's confirm.
+# stays the user's confirm. A slice closed --not-planned counts as closed in
+# that report and is named, so a deferral neither holds the PRD open for good
+# nor reads as built.
 #
 # Fixtures are built after unsetting the inherited git environment, with a
 # private global config (scratch-git-repos-inherit-the-hook-git-dir-2026-09-17.md).
@@ -136,6 +138,22 @@ check "the last slice reads closed" closed "$(state "$S2")"
 check "the block reports every slice closed" 1 "$(grep -cx "parent $PRD: every slice is closed" <<<"$out")"
 check "the PRD is still open: its close is the user's confirm" open "$(state "$PRD")"
 URL="https://github.com/acme/guest/pull/7"
+
+# -----------------------------------------------------------------------------
+section "a slice closed as not planned counts as closed, and is named"
+
+# A deferred slice left open would hold its PRD open for good; closed plainly
+# it reads as built. Closed --not-planned, the parent line counts it and names it.
+mkproj guest
+PRD="$(mk --kind prd)"
+S1="$(mk --kind slice --parent "$PRD")"
+S2="$(mk --kind slice --parent "$PRD")"
+(cd "$P" && bash "$SC" work set "$PRD" decomposed_into "$S1,$S2" && bash "$SC" work set "$S1" pr "$URL" && bash "$SC" work close "$S2" --not-planned) >/dev/null 2>&1 \
+    || bad "fixture: one slice merged, one closed as not planned" "work set failed"
+run_block
+check "not planned: the block exits 0" 0 "$rc"
+check "not planned: the parent line counts it closed and names it" 1 "$(grep -cx "parent $PRD: every slice is closed (not planned: $S2)" <<<"$out")"
+check "not planned: the PRD is still open" open "$(state "$PRD")"
 
 # -----------------------------------------------------------------------------
 section "zero matches close nothing"

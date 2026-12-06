@@ -364,18 +364,24 @@ case "$(bash "$SC" backend slices)" in
       SLICES="$(bash "$SC" work view "$PRD" --json | jq -r '(.decomposed_into // [])[]')" \
         || { echo "parent $PRD: cannot read it; check its slices by hand" >&2; exit 1; }
       [ -n "$SLICES" ] || { echo "parent $PRD: records no decomposition; check its slices by hand"; continue; }
-      OPEN=""
+      OPEN=""; NOT_PLANNED=""
       while IFS= read -r s; do
-        [ "$(bash "$SC" work view "$s" --json | jq -r '.state // empty')" = closed ] || OPEN="$OPEN $s"
+        case "$(bash "$SC" work view "$s" --json | jq -r '"\(.state // "") \(.close_reason // "")"')" in
+          "closed not-planned") NOT_PLANNED="$NOT_PLANNED $s" ;;
+          "closed "*) ;;
+          *) OPEN="$OPEN $s" ;;
+        esac
       done <<<"$SLICES"
-      if [ -z "$OPEN" ]; then echo "parent $PRD: every slice is closed"; else echo "parent $PRD: still open:$OPEN"; fi
+      if [ -n "$OPEN" ]; then echo "parent $PRD: still open:$OPEN"
+      elif [ -n "$NOT_PLANNED" ]; then echo "parent $PRD: every slice is closed (not planned:$NOT_PLANNED)"
+      else echo "parent $PRD: every slice is closed"; fi
     done <<<"$PARENTS"
     ;;
   *) echo "work item NOT closed: sidecar.sh backend slices failed" >&2; exit 1 ;;
 esac
 ```
 
-A refusal closes nothing, and none of them blocks the rest of the closeout. Relay the line and let the user close the right item with `work close W-<n>`: zero matches usually means the PR was never recorded on an item, and a match on a PRD means `/pre-merge` was given the PRD rather than the slice. More than one matching slice is not a refusal: they were built on one branch and merged in one PR, and each is closed and named. `parent <PRD>: every slice is closed` is not a close. Offer `work close <PRD>` as a confirm, after `SYSTEM-OVERVIEW.md` Step 9's research-artifact check, which stays the human's; never run it from this block.
+A refusal closes nothing, and none of them blocks the rest of the closeout. Relay the line and let the user close the right item with `work close W-<n>`: zero matches usually means the PR was never recorded on an item, and a match on a PRD means `/pre-merge` was given the PRD rather than the slice. More than one matching slice is not a refusal: they were built on one branch and merged in one PR, and each is closed and named. `parent <PRD>: every slice is closed` is not a close; a slice closed as not planned counts as closed and is named in that line, so the human sees what the PRD ships without. Offer `work close <PRD>` as a confirm, after `SYSTEM-OVERVIEW.md` Step 9's research-artifact check, which stays the human's; never run it from this block.
 
 `.claude/.fix-findings-active` is not removed here — `/fix-findings` removes its
 own flag on every exit path, and a copy still present at merge means that run

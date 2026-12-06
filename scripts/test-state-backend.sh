@@ -1057,6 +1057,39 @@ check "built and pr_mode leave the sidecar clean" "" "$(git -C "$SS" status --po
 clean "built and pr_mode leave the project clean" "$SP"
 
 # -----------------------------------------------------------------------------
+section "work: a slice closed as not planned (close_reason)"
+
+# A slice the team decides not to build is closed, so it stops holding its PRD
+# open, but it was never built: a dependent that waits on it stays blocked, and
+# the reason is on the item, as gh issue close --reason records it on an issue.
+runo "$SP" work create --kind slice --body-file "$tmp/sbody.md"; n1="$out"
+runo "$SP" work create --kind slice --blocked-by "$n1" --body-file "$tmp/sbody.md"; n2="$out"
+runo "$SP" work close "$n1" --not-planned
+check "close --not-planned exits 0" 0 "$rc"
+runo "$SP" work view "$n1" --json
+check "close --not-planned records state closed" closed "$(printf '%s' "$out" | jq -r .state)"
+check "close --not-planned records close_reason" not-planned "$(printf '%s' "$out" | jq -r .close_reason)"
+check "the commit subject names the close" "sidecar: work close $n1" "$(git -C "$SS" log -1 --format=%s)"
+ub "$SP"
+case $'\n'"$out"$'\n' in *$'\n'"$n2"$'\n'*) bad "a blocker closed as not planned is not met" "$out" ;; *) ok "a blocker closed as not planned is not met" ;; esac
+runo "$SP" trace "$n1"
+case "$out" in "$n1  slice  closed (not planned)"*) ok "trace prints the reason beside the state" ;; *) bad "trace prints the reason beside the state" "$out" ;; esac
+runo "$SP" trace "$n2"
+case "$out" in *"  blocked by  $n1 (closed, not planned)"*) ok "a dependent's trace shows its blocker as not planned" ;; *) bad "a dependent's trace shows its blocker as not planned" "$out" ;; esac
+runo "$SP" work close "$n1" --not-planned --superseded-by "$n2"
+check "close refuses --not-planned with --superseded-by" 2 "$rc"
+runo "$SP" work set "$n1" state open
+runo "$SP" work view "$n1" --json
+check "a reopen clears close_reason" null "$(printf '%s' "$out" | jq -r .close_reason)"
+runo "$SP" work close "$n1" --not-planned
+runo "$SP" work close "$n1"
+runo "$SP" work view "$n1" --json
+check "a plain close replaces the reason" null "$(printf '%s' "$out" | jq -r .close_reason)"
+ub "$SP"
+case $'\n'"$out"$'\n' in *$'\n'"$n2"$'\n'*) ok "a blocker closed plainly is met" ;; *) bad "a blocker closed plainly is met" "$out" ;; esac
+check "close_reason leaves the sidecar clean" "" "$(git -C "$SS" status --porcelain)"
+
+# -----------------------------------------------------------------------------
 section "work: concurrent creates claim distinct ids"
 
 mkproj none

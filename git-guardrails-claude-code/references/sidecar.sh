@@ -51,7 +51,7 @@
 #                       (state: open, built, or closed; pr_mode: pr, or none for a branch that gets no PR of its own;
 #                        base: the branch a stacked slice was branched from, which must resolve)
 #   sidecar.sh work comment <W-n> --body-file <f>
-#   sidecar.sh work close <W-n> [--superseded-by W-m]
+#   sidecar.sh work close <W-n> [--superseded-by W-m | --not-planned]   (--not-planned: closed, never built)
 #   sidecar.sh work lesson <W-n> <lesson-path>   (adds the path to the lessons list once; a repeat is a no-op)
 #   sidecar.sh work list [--kind <prd|slice>] [--parent W-n] [--branch <name>] [--unblocked] [--state <open|built|closed|all>]
 #                        (open, the default, is every item not closed, built among them)
@@ -122,7 +122,9 @@
 # which fails if another writer got there first; the loser takes the next
 # number. decomposed_into and blocked_by are replaced on every set, never
 # appended to; a set blocked_by is validated as create's is, and refused when
-# it would make a cycle. edit compares byte counts against the body it read
+# it would make a cycle. close --not-planned writes close_reason: not-planned,
+# which any later close or state set removes; a blocker closed that way stays
+# unmet. edit compares byte counts against the body it read
 # and refuses a shorter one. A body may not contain a comment heading, because
 # the reader splits on it.
 # The id regex is WORK_ID_RE, the one docs/state-backend.md states.
@@ -2039,7 +2041,7 @@ cmd_footprint() {
 
 WORK_ID_RE='W-[0-9]+'
 WORK_COMMENT_RE='^## Comment [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
-WORK_FIELDS='["id","kind","state","maturity","parent","blocked_by","decomposed_into","milestone","pr","branch","base","reviewed_sha","start_sha","lessons","superseded_by","created"]'
+WORK_FIELDS='["id","kind","state","maturity","parent","blocked_by","decomposed_into","milestone","pr","branch","base","reviewed_sha","start_sha","lessons","superseded_by","close_reason","created"]'
 
 # jq definitions shared by every work verb. parse_work reads a whole work file
 # (jq -Rs) into {fm, body, tail}: tail is the comment sections, kept as raw
@@ -2392,6 +2394,10 @@ work_set() {
         # Replaced, never appended to: the reader always sees the latest list.
         # shellcheck disable=SC2016  # $-names are jq variables
         work_rewrite "$id" "sidecar: work set $id $field" '.fm[$k] = ($v | split(",") | map(select(length > 0)))' --arg k "$field" --arg v "$value"
+    elif [ "$field" = state ]; then
+        # A state set is not a close with a reason: it drops the one recorded.
+        # shellcheck disable=SC2016  # $-names are jq variables
+        work_rewrite "$id" "sidecar: work set $id $field" '.fm.state = $v | del(.fm.close_reason)' --arg v "$value"
     else
         # shellcheck disable=SC2016  # $-names are jq variables
         work_rewrite "$id" "sidecar: work set $id $field" '.fm[$k] = $v' --arg k "$field" --arg v "$value"
@@ -2418,15 +2424,17 @@ work_comment() {
 }
 
 work_close() {
-    local id="${1:-}" sup=""
-    [ $# -ge 1 ] || die_usage "usage: sidecar.sh work close <W-n> [--superseded-by W-m]"
+    local id="${1:-}" sup="" np=""
+    [ $# -ge 1 ] || die_usage "usage: sidecar.sh work close <W-n> [--superseded-by W-m | --not-planned]"
     shift
     while [ $# -gt 0 ]; do
         case "$1" in
             --superseded-by) [ $# -ge 2 ] || die_usage "work close: --superseded-by needs a value"; sup="$2"; shift 2 ;;
+            --not-planned) np=not-planned; shift ;;
             *) die_usage "work close: unknown argument: $1" ;;
         esac
     done
+    [ -z "$sup" ] || [ -z "$np" ] || die_usage "work close: --not-planned is for an item nothing replaces; --superseded-by names a replacement"
     work_existing "$id"
     if [ -n "$sup" ]; then
         work_existing "$sup"
@@ -2434,7 +2442,9 @@ work_close() {
     fi
     # shellcheck disable=SC2016  # $-names are jq variables
     work_rewrite "$id" "sidecar: work close $id" \
-        '.fm.state = "closed" | if $s == "" then . else .fm.superseded_by = $s end' --arg s "$sup"
+        '.fm.state = "closed" | del(.fm.close_reason)
+         | if $s == "" then . else .fm.superseded_by = $s end
+         | if $r == "" then . else .fm.close_reason = $r end' --arg s "$sup" --arg r "$np"
 }
 
 # work_branch_in_head <branch>: exit 0 when a built item recorded on <branch>
@@ -2486,12 +2496,13 @@ work_list() {
         done <<<"$(printf '%s\n' "$all" | jq -r 'select(type == "object" and .state == "built") | [.id, (.branch // "")] | @tsv')"
     fi
     # An --unblocked item is open, and each blocked_by id is closed, or built
-    # with its commits in HEAD; an id missing from the store counts as open,
+    # with its commits in HEAD; a blocker closed --not-planned was never built
+    # and is not met; an id missing from the store counts as open,
     # so a typo never unblocks. --state open is every item not closed: a built
     # slice is still waiting on its merge.
     printf '%s\n' "$all" | jq -rs --arg k "$kind" --arg p "$parent" --arg br "$branch" --arg s "$state" --argjson u "$unblocked" --argjson met "$met" '
         map(select(. != null)) as $items
-        | ($items | map({key: .id, value: .state}) | from_entries) as $st
+        | ($items | map({key: .id, value: (if .state == "closed" and .close_reason == "not-planned" then "not-planned" else .state end)}) | from_entries) as $st
         | $items
         | map(select(($k == "" or .kind == $k)
                  and ($p == "" or .parent == $p)
@@ -2631,7 +2642,8 @@ trace_work() {
         def note($h): [.comments[] | select((.body | split("\n") | .[0]) == $h)] | last | if . == null then null else .at end;
         . as $all
         | (map({key: .id, value: .}) | from_entries) as $by
-        | def ref($i): {id: $i, state: ($by[$i].state // "missing")};
+        | def cr: if .close_reason then {close_reason} else {} end;
+        def ref($i): {id: $i, state: ($by[$i].state // "missing")} + ($by[$i] // {} | cr);
         def research_lines:
           (section("## Research Reference") // [])
           + [split("\n")[] | select(test("^[-*] \\*\\*Research:\\*\\*"))]
@@ -2644,12 +2656,12 @@ trace_work() {
         | {kind: "work", id: $id,
            item: ($it | del(.body, .comments)),
            parent: (if $it.parent == null then null else ref($it.parent) end),
-           children: [$all[] | select(.parent == $id)] | sort_by(idn) | map({id, kind, state, pr: (.pr // null), lessons: (.lessons // [])}),
+           children: [$all[] | select(.parent == $id)] | sort_by(idn) | map({id, kind, state} + cr + {pr: (.pr // null), lessons: (.lessons // [])}),
            decomposed_into: [($it.decomposed_into // [])[] | ref(.)],
            blocked_by: [($it.blocked_by // [])[] | ref(.)],
-           blocks: [$all[] | select(any((.blocked_by // [])[]; . == $id))] | sort_by(idn) | map({id, state}),
+           blocks: [$all[] | select(any((.blocked_by // [])[]; . == $id))] | sort_by(idn) | map({id, state} + cr),
            superseded_by: (if $it.superseded_by == null then null else ref($it.superseded_by) end),
-           supersedes: [$all[] | select(.superseded_by == $id)] | sort_by(idn) | map({id, state}),
+           supersedes: [$all[] | select(.superseded_by == $id)] | sort_by(idn) | map({id, state} + cr),
            research_cited: ($rs.lines | md_refs | reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end)),
            via: $rs.via,
            spike_issues: [$rs.lines[] | match("Refs #([0-9]+)"; "g") | .captures[0].string | tonumber],
@@ -2708,9 +2720,10 @@ trace_work() {
         || refuse "trace: could not assemble the trace for $id"
     if [ "$json" -eq 1 ]; then printf '%s\n' "$out" | jq .; return 0; fi
     printf '%s\n' "$out" | jq -r '
-        def w: "\(.id) (\(.state))";
+        def np: if .close_reason == "not-planned" then ", not planned" else "" end;
+        def w: "\(.id) (\(.state)\(np))";
         def lesson_line: if .resolved then "lesson  \(.resolved)" else "lesson  MISSING: \(.path)" end;
-        "\(.id)  \(.item.kind)  \(.item.state)",
+        "\(.id)  \(.item.kind)  \(.item.state)" + (if .item.close_reason == "not-planned" then " (not planned)" else "" end),
         (if .parent then "  parent  \(.parent | w)" else empty end),
         (.children[] | "  child  \(w)", (.lessons[] | "    \(lesson_line)")),
         (.decomposed_into[] | "  decomposed into  \(w)"),
