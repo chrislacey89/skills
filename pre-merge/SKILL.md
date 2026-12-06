@@ -1092,6 +1092,39 @@ bash "$SC" work set "$W" pr_mode none || { echo "Stamp only not recorded on $W" 
 echo "stamp only: $W records pr_mode none; later runs on $(git branch --show-current) open no PR until sidecar.sh work set $W pr_mode pr takes it back"
 ```
 
+**Read `/closeout`'s own preconditions before marking it recommended.** `/closeout` Step 2 stops when the branch has unpushed commits, when the PR is not mergeable, or when review is not approved. Whenever a menu above would mark `/closeout` recommended, run the block below first. On `closeout: ready`, mark it as that menu says. On `closeout: not ready: <precondition>`, keep `/closeout` in its place, unmarked, with the precondition in its label: **`/closeout` (merge and clean up — not ready: <precondition>)**. When the block exits non-zero, relay its line and leave `/closeout` unmarked. Either way no other option takes the recommended mark in its place, and `/closeout` still asks its own question before it merges. The fields are the ones `/closeout` reads ([gh pr view](https://cli.github.com/manual/gh_pr_view)).
+
+```bash
+# Will /closeout's preconditions hold? Prints "closeout: ready" or
+# "closeout: not ready: <precondition>"; exits 1 with "closeout preconditions
+# unread: <why>" on stderr when a read fails. It writes nothing.
+SC="<this skill's directory>/references/sidecar.sh"
+PR="<the PR number Phase 2 created or found>"
+unread() { echo "closeout preconditions unread: ${1}" >&2; exit 1; }
+AHEAD=$(git log --oneline '@{u}..' 2>/dev/null) || unread "the branch has no upstream to compare with"
+[ -z "$AHEAD" ] || { echo "closeout: not ready: $(printf '%s\n' "$AHEAD" | wc -l | tr -d ' ') commit(s) not pushed"; exit 0; }
+case "$(bash "$SC" backend stamp)" in
+  github) ;;
+  sidecar) echo "closeout: ready"; exit 0 ;;
+  *) unread "sidecar.sh backend stamp failed" ;;
+esac
+F=$(gh pr view "$PR" --json mergeable,mergeStateStatus,reviewDecision -q '[.mergeable, .mergeStateStatus, .reviewDecision] | join(" ")') \
+  || unread "gh pr view failed"
+read -r MERGEABLE MERGE_STATE DECISION <<EOF
+$F
+EOF
+case "$MERGEABLE" in
+  MERGEABLE) ;;
+  UNKNOWN) unread "GitHub has not computed whether the PR is mergeable yet" ;;
+  *) echo "closeout: not ready: the PR is not mergeable ($MERGEABLE)"; exit 0 ;;
+esac
+case "$MERGE_STATE" in BLOCKED|DIRTY) echo "closeout: not ready: mergeStateStatus is $MERGE_STATE"; exit 0 ;; esac
+case "$DECISION" in CHANGES_REQUESTED|REVIEW_REQUIRED) echo "closeout: not ready: review is $DECISION"; exit 0 ;; esac
+echo "closeout: ready"
+```
+
+On the `sidecar` backend the block reads only whether the branch is pushed; `/closeout` reads the PR itself.
+
 **Offer the fold when the branch is unpushed and carries reviewed fixups.** `/fix-findings`' own rule (the commit rule in Step 1's fixer brief) states when it commits a fix as `fixup! <subject>`. A fix commit helps the reviewer who checks that finding 3 was closed. It is noise for the next reader, who steps through the commits and meets the mistake in one commit and its correction several later. When this run stamped `HEAD`, a subject in Phase 1 step 3's `git log --oneline` output starts with `fixup! `, and Phase 2's shared-branch block prints `shared: no`, add **Fold the fixups into the commits they correct (then a `/pre-merge` re-run re-stamps without re-reviewing)**. Leave it out when a `/fix-findings` report handed to this run names a leftover `fixup!` commit, a `blocked` fix or one a fold trial skipped: the fold stops at that commit every time until it is reworded by hand, so the option could only abort. On a pick, run:
 
 ```bash
