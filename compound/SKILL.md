@@ -80,6 +80,38 @@ Look at:
 
 3. **The diff** — What files changed? What patterns emerged?
 
+4. **The teammate review's record** — When the work has a PR, open or merged, `/respond-to-review` may have kept a record of a teammate's review of it in the sidecar, and marked threads there as compound candidates: real defects the teammate found that the pack's own review let through (`/respond-to-review` Step 4 defines the mark). Read it with the PR's number alone in place of `<pr-number>`, or `PR=` when the work has no PR. The block only reads, and when nothing is found it says why in one line:
+
+```bash
+SC="<this skill's directory>/references/sidecar.sh"
+PR=<pr-number>
+MARK='- **Compound candidate:** '
+if ! DIR="$(bash "$SC" path review-responses)"; then
+  echo "compound candidates: the sidecar did not resolve, no record read"
+elif case "$PR" in ''|*[!0-9]*) true ;; *) false ;; esac; then
+  echo "compound candidates: no PR number, no record read"
+elif [ ! -f "$DIR/pr-$PR.md" ]; then
+  echo "compound candidates: no review record for PR $PR"
+elif ! LIST="$(awk -v mark="$MARK" '
+    /^## / || /^### / { id = "" }
+    /^### / { head = substr($(0), 5) }
+    /^<!-- thread: id=[^ ]+ / {
+      id = $(3); sub(/^id=/, "", id)
+      if (!(id in at)) order[++n] = id
+      at[id] = head
+    }
+    id != "" && index($(0), mark) == 1 { cand[id] = substr($(0), length(mark) + 1) }
+    END { for (i = 1; i <= n; i++) if (cand[order[i]] ~ /^yes/) print at[order[i]] " — " cand[order[i]] }' "$DIR/pr-$PR.md")"; then
+  echo "compound candidates: the record for PR $PR could not be read"
+elif [ -z "$LIST" ]; then
+  echo "compound candidates: none in PR $PR's record"
+else
+  printf '%s\n' "$LIST"
+fi
+```
+
+Each line is a thread whose latest mark is `yes`, with its path and URL. Offer them to the user as the first candidates, ahead of the question below. A mark is not a decision: the user still decides whether a thread holds a durable lesson, and *When NOT to Use* still applies. The entry is about the defect class in the code; a part about the pack itself goes where Q4 below sends it.
+
 Ask the user: "What was the most important thing you learned or the trickiest part of this feature?" Their answer often reveals the highest-value lesson to capture.
 
 Before writing, classify the lesson at the right level:

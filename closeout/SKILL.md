@@ -481,6 +481,28 @@ Report the end state in one short block. If any check fails, say which and stop 
 ### 9. Hand off
 
 - If a durable lesson emerged from this work and was **not** already captured on the PR (per the PR-attachable `/compound` model), invoke `/compound` now, except when Step 5's check printed its `project-dir:` line, where Step 5 says how it is named instead. If the lesson already rode the PR, say so and skip it. `/closeout` never captures lessons itself.
+- A teammate's review can hold such a lesson without this session knowing it: `/respond-to-review` marks a thread a compound candidate in its sidecar record when the teammate found a real defect the pack's review let through. This block checks the merged PR's record, with its number in place of `<number>`, and prints one verdict:
+
+  ```bash
+  SC="<this skill's directory>/references/sidecar.sh"
+  N="<number>"
+  MARK='- **Compound candidate:** '
+  if ! DIR="$(bash "$SC" path review-responses)"; then
+    echo "candidates: unknown"
+  elif [ ! -f "$DIR/pr-$N.md" ]; then
+    echo "candidates: none"
+  elif ! C="$(awk -v mark="$MARK" 'index($(0), mark "yes") == 1 { c++ } END { print c + 0 }' "$DIR/pr-$N.md")"; then
+    echo "candidates: unknown"
+  elif [ "$C" -eq 0 ]; then
+    echo "candidates: none"
+  elif [ -n "$(bash "$SC" solutions-dirs | while IFS= read -r D; do [ -d "$D" ] && grep -rlwE -- "#$N|pull/$N" "$D"; done)" ]; then
+    echo "candidates: cited"
+  else
+    echo "candidates: uncaptured"
+  fi
+  ```
+
+  **`candidates: uncaptured`** counts as a lesson not yet captured, so the bullet above applies, and `/compound` Phase 1 lists the marked threads for the user to decide on. **`cited`**: a lesson entry already cites the PR's number, so say so and skip it. **`none`**: the record marks no thread, or there is no record. **`unknown`**: the record could not be read; relay the stderr. With `none` or `unknown`, the bullet above is judged as before.
 - Closing the PRD and any remaining slice issues, and confirming the research artifact's frontmatter still reflects what shipped (superseding with a new dated artifact if a version bumped), is the cleanup prose in `SYSTEM-OVERVIEW.md` Step 9 — name it as the remaining tail work (on the `sidecar` backend Step 3 has already closed the merged slice's work item, and the PRD is closed only on the user's confirm); do not perform research-artifact supersession from here.
 
 ## Common Rationalizations
@@ -525,4 +547,4 @@ A run of `/closeout` is not complete until:
 - **May invoke:** `/compound` when a durable lesson emerged and was not already captured on the PR
 - **Comes next by default:** `/compound` (only when an uncaptured lesson is worth recording) and the `SYSTEM-OVERVIEW.md` Step 9 cleanup prose (close the PRD and any slices still open, confirm research-artifact frontmatter). After that, the loop is closed — `/help` when you return to the repo. When Step 5's check printed its `project-dir:` line, these are named for the new session and not run here (Step 5).
 
-**Next-step menu.** When Step 5's check printed its `project-dir:` line, show no menu: the tail is printed as instructions for the new session, as Step 5 says. Otherwise, with the merge done and a clean base reached, offer the tail as a menu rather than leaving it to recall (see `references/next-step-menu.md`). Present a single `AskUserQuestion` with the recommended step first, each option naming its outcome rather than just its skill: **→ `/compound` (capture a lesson from this change)** when an uncaptured lesson is worth recording, **`SYSTEM-OVERVIEW.md` Step 9 issue-closing still to do** when a PRD or slice issues remain, **Stopping here — clean base, nothing left open**, **`/help` (pick up the next piece of work)**. The last three are distinct destinations, not one state described three ways: `SYSTEM-OVERVIEW.md` Step 9's cleanup prose, ending the session, and asking what to start next. Each label leads with the act that distinguishes it, not with a shared word the reader has to scan past. Name `SYSTEM-OVERVIEW.md` Step 9 as remaining work; do not perform it from here. The platform's free-text "Other" option is the escape hatch — don't add one.
+**Next-step menu.** When Step 5's check printed its `project-dir:` line, show no menu: the tail is printed as instructions for the new session, as Step 5 says. Otherwise, with the merge done and a clean base reached, offer the tail as a menu rather than leaving it to recall (see `references/next-step-menu.md`). Present a single `AskUserQuestion` with the recommended step first, each option naming its outcome rather than just its skill: **→ `/compound` (capture a lesson from this change)** when an uncaptured lesson is worth recording or Step 9's record check printed `candidates: uncaptured`, **`SYSTEM-OVERVIEW.md` Step 9 issue-closing still to do** when a PRD or slice issues remain, **Stopping here — clean base, nothing left open**, **`/help` (pick up the next piece of work)**. The last three are distinct destinations, not one state described three ways: `SYSTEM-OVERVIEW.md` Step 9's cleanup prose, ending the session, and asking what to start next. Each label leads with the act that distinguishes it, not with a shared word the reader has to scan past. Name `SYSTEM-OVERVIEW.md` Step 9 as remaining work; do not perform it from here. The platform's free-text "Other" option is the escape hatch — don't add one.
