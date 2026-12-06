@@ -20,7 +20,9 @@
 # makes and fails on anything else.
 #
 # The suite also runs Step 1's open-items read against a stubbed `gh` and a
-# planted PR body, and Step 5's project-directory check against planted paths.
+# planted PR body, Step 2's stacked-base check against a stubbed PR base and
+# base-branch PR list (#381 declined retargeting; the check only stops), and
+# Step 5's project-directory check against planted paths.
 # And it pins the prose that has no command to run: the single question, the
 # sentence that a menu pick is not the go-ahead, the git documentation the
 # prune block rests on, and the stop message.
@@ -110,6 +112,12 @@ case "$*" in
     "pr view 7 --json body -q .body")
         [ "${GH_FAIL:-}" = body ] && { echo "stub gh: cannot reach the forge" >&2; exit 1; }
         printf '%s\n' "$GH_BODY" ;;
+    "pr view 7 --json baseRefName -q .baseRefName")
+        [ "${GH_FAIL:-}" = base ] && { echo "stub gh: cannot reach the forge" >&2; exit 1; }
+        printf '%s\n' "$GH_BASE" ;;
+    "pr list --head "*" --state merged --json number -q .[].number")
+        [ "${GH_FAIL:-}" = list ] && { echo "stub gh: cannot reach the forge" >&2; exit 1; }
+        [ -z "${GH_MERGED:-}" ] || printf '%s\n' "$GH_MERGED" ;;
     *) echo "stub gh: unexpected call: $*" >&2; exit 1 ;;
 esac
 STUB
@@ -379,6 +387,50 @@ for sh in bash zsh; do
     check "[$sh] CLAUDE_PROJECT_DIR empty: the block exits 0" 0 "$rc"
     has "[$sh] CLAUDE_PROJECT_DIR empty: it says it could not tell" "$out" "project-dir-unknown: CLAUDE_PROJECT_DIR is not set in this shell"
     hasnt "[$sh] CLAUDE_PROJECT_DIR empty: it does not claim the worktree is the project directory" "$out" "project-dir: the worktree"
+done
+
+# -----------------------------------------------------------------------------
+section "Step 2's stacked-base check, bash and zsh"
+
+# A stacked PR targets its parent's branch. Once the parent's PR has merged,
+# the child still targets that branch, every other precondition passes, and a
+# merge lands the child on a branch that never reaches the repo's base. The
+# check reads the PR's base and the parent's PR, writes nothing, and stops.
+# shellcheck disable=SC2016  # the needle is the skill's literal text
+stack_block="$(block "$CO" 'stacked-base check')"
+if [ -n "$stack_block" ]; then ok "Step 2 stacked-base block found"; else bad "Step 2 stacked-base block found" "not found in closeout/SKILL.md"; fi
+SB_REPO="$tmp/stackbase"
+git init -q "$SB_REPO"
+git -C "$SB_REPO" commit -q --allow-empty -m root
+mkdir -p "$tmp/no-sidecars"
+run_stack() {
+    local b="${stack_block//<number>/7}" ph="<this skill's directory>/references/sidecar.sh"
+    b="${b//"$ph"/$repo_root/init-pipeline/scripts/sidecar.sh}"
+    : > "$tmp/calls"
+    out="$(cd "$SB_REPO" && SKILL_KIT_SIDECAR_ROOT="$tmp/no-sidecars" GH_BASE="$1" GH_MERGED="${2:-}" GH_FAIL="${3:-}" GH_CALLS="$tmp/calls" PATH="$tmp/bin:$PATH" "$4" -c "$b" 2>&1)"; rc=$?
+}
+for sh in bash zsh; do
+    if [ "$sh" = zsh ] && ! command -v zsh >/dev/null 2>&1; then printf '  SKIP zsh not installed\n'; continue; fi
+    run_stack main "" "" "$sh"
+    check "[$sh] a PR on the repo's base passes" 0 "$rc"
+    hasnt "[$sh] …without asking for another PR" "$(cat "$tmp/calls")" "pr list"
+    run_stack feat-a "" "" "$sh"
+    check "[$sh] a stacked PR whose base PR is open passes" 0 "$rc"
+    has "[$sh] …having asked for the merged PR whose head is the base" "$(cat "$tmp/calls")" "pr list --head feat-a --state merged"
+    run_stack feat-a 5 "" "$sh"
+    check "[$sh] a stacked PR whose base PR merged stops" 1 "$rc"
+    has "[$sh] …naming the merged base PR" "$out" "#5"
+    has "[$sh] …and the retarget command" "$out" "gh pr edit 7 --base main"
+    has "[$sh] …and the re-review" "$out" "/pre-merge"
+    hasnt "[$sh] …and writes nothing to the forge" "$(cat "$tmp/calls")" "pr edit"
+    run_stack feat-a "" base "$sh"
+    check "[$sh] the PR's base cannot be read: exit nonzero" 1 "$rc"
+    has "[$sh] …saying the check could not run" "$out" "stacked-base check could not run"
+    hasnt "[$sh] …and no pass line" "$out" "stacked-base check: the PR targets"
+    run_stack feat-a "" list "$sh"
+    check "[$sh] the base branch's PRs cannot be listed: exit nonzero" 1 "$rc"
+    has "[$sh] …saying the check could not run" "$out" "stacked-base check could not run"
+    hasnt "[$sh] …and no pass line" "$out" "stacked-base check: the PR targets"
 done
 
 # -----------------------------------------------------------------------------
