@@ -1694,6 +1694,17 @@ release_round_trip() {  # $1 = shell, $2 = backend
     printf 'export const x = 2\n' > "$r/src/service.ts"
     r_git commit -q --no-verify -am "the requested edit"
     edited="$(r_git rev-parse HEAD)"
+    # /execute Step 6 runs after the edit's commit and before the re-review. It
+    # clears the classification markers, and the release is one of them, but
+    # on the github backend that file is the release's only record: its reason
+    # and head have to reach the re-run (pre-merge/SKILL.md Phase 1 step 4).
+    r_run "$sh" -c "$tdd_marker_remove" >/dev/null 2>&1 || assert_eq 0 1 "$at /execute Step 6's cleanup runs"
+    r_hook
+    assert_eq 2 "$hook_status" "$at after Step 6: the hook refuses, as with no marker"
+    assert_eq "$stamped" "$(r_run bash "$sidecar_sh" stamp released feature 2>/dev/null || true)" \
+        "$at after Step 6: stamp released still prints the released head"
+    assert_eq 'the user asked for a "copy" change' "$(r_run bash "$sidecar_sh" stamp released feature --reason 2>/dev/null || true)" \
+        "$at after Step 6: stamp released --reason still prints the reason"
     assert_eq "review scope: post-stamp delta, from $stamped" \
         "$(r_run "$sh" -c "$(fill_block "$scope_step")" 2>/dev/null | grep '^review scope:' || true)" \
         "$at the next review starts at the released head"
@@ -1705,6 +1716,8 @@ release_round_trip() {  # $1 = shell, $2 = backend
         if [ -e "$r/$m" ]; then left="$left$m "; fi
     done
     assert_eq "" "$left" "$at the re-stamp removes the release marker"
+    assert_eq "$stamp_rel" "$(find "$r/.claude" -type f | sed "s|^$r/||")" \
+        "$at after the re-stamp the stamp flag is the only file left, so the release's record ends there"
     r_hook
     assert_eq 2 "$hook_status" "$at re-stamped: the hook refuses again"
     assert_eq "" "$(r_run bash "$sidecar_sh" stamp released feature 2>/dev/null || echo failed)" \

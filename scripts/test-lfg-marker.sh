@@ -242,7 +242,9 @@ markers="$(set_minus "$clause_paths" "$stamp_rel")"
 
 step6_block="$(fenced_blocks execute/SKILL.md bash 'rm -f.*tdd-active')"
 [ -n "$step6_block" ] || fatal "no marker-removal block found in execute/SKILL.md Step 6"
-step6_markers="$(path_set <<<"$step6_block")"
+# Its `rm -f` lines only: the block also moves a stamp release's record aside
+# (a `mv`, under a name the hook does not read), and that is not a removal.
+step6_markers="$(path_set <<<"$(grep '^[[:space:]]*rm -f ' <<<"$step6_block" || true)")"
 
 reserved_block="$(fenced_blocks init-pipeline/SKILL.md '' '\.claude/\.tdd-active')"
 [ -n "$reserved_block" ] || fatal "no reserved-marker block found in init-pipeline/SKILL.md § 6"
