@@ -36,7 +36,9 @@
 #   6. The fixer's numbered brief in Step 1, item by item: each rule that
 #      bounds what a fixer may do is still in the item that states it. Item 4
 #      allows only constructs the repo already uses (#829 is one fix round
-#      that added a check its finding never asked for).
+#      that added a check its finding never asked for). Item 5 rules out
+#      `git stash`: refs/stash is not a per-worktree ref, so a pop can apply
+#      another worktree's entry (#334 left push and pop allowed in the guard).
 #
 # NOT PINNED: the number of kinds. A count here would be a second statement of
 # the list.
@@ -914,6 +916,8 @@ brief_item_has() {
 
 brief_item_has 4 "item 4 bounds the fix by kind: existing constructs only, every other site of a changed literal listed, blocked otherwise" \
     "constructs that already appear in the repo" "literal" "needs a new construct"
+brief_item_has 5 "item 5 rules out the stash, which every worktree of the repo shares, and names the git archive copy instead" \
+    "\`git stash\`" "\`git archive\`"
 
 # ============================================================================
 

@@ -258,9 +258,12 @@ The fixer's instructions, in order:
    `none`), run it with the paths in your commit, each one its own quoted
    argument, and report the exit status verbatim. The run comes before the
    commit, so those are the paths item 6 will commit, a new file included.
-   When it does not, run `verify.test`. The controller runs `verify.test` in
-   full once, after the last fixer and before the report, and names any
-   failure against the fix commits.
+   When it does not, run `verify.test`. Do not use `git stash`: every
+   worktree of the repo shares one stash, so a pop can apply another branch's
+   work. To compare against the state before the fix, run the same command in
+   a `git archive` copy of `HEAD`, as Step 2 does for the breaker. The
+   controller runs `verify.test` in full once, after the last fixer and
+   before the report, and names any failure against the fix commits.
 6. **Commit exactly one commit**, whose message says what the finding was and
    what the fix does. On the `github` backend its last line is
    `Fix-Findings-Run: <run id>`, the id Step 0 fixed, passed in the brief
