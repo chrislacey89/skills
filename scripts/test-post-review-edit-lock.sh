@@ -1878,6 +1878,13 @@ step0_case() {  # $1 = shell
         *"review lock kept"*"session-stamper"*"stamp release feature"*) assert_eq ok ok "[$sh] …and says who locked it and how to release it" ;;
         *) assert_eq "a kept line naming session-stamper and stamp release feature" "$out" "[$sh] …and says who locked it and how to release it" ;;
     esac
+    # The profile goes into every brief, so a sub-agent handed one is told the
+    # branch is locked, by whom and since when, before its first edit is refused.
+    out="$(s_run "bash '$sidecar_sh' profile")"
+    case "$(grep '^Review lock:' <<<"$out" || true)" in
+        *"feature"*"session-stamper"*) assert_eq ok ok "[$sh] sidecar.sh profile prints the lock, its branch and who made it" ;;
+        *) assert_eq "a Review lock: line naming feature and session-stamper" "$out" "[$sh] sidecar.sh profile prints the lock, its branch and who made it" ;;
+    esac
 
     GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q -c next main
     out="$(s_run "$step0_lock")"
@@ -1886,6 +1893,9 @@ step0_case() {  # $1 = shell
         *"review lock removed"*"feature"*"session-stamper"*"left over"*) assert_eq ok ok "[$sh] …and says whose lock it was and which branch it named" ;;
         *) assert_eq "a removed line naming session-stamper and feature" "$out" "[$sh] …and says whose lock it was and which branch it named" ;;
     esac
+    out="$(s_run "bash '$sidecar_sh' profile")"
+    assert_eq "1|" "$(grep -c '^## Repo profile' <<<"$out" || true)|$(grep '^Review lock:' <<<"$out" || true)" \
+        "[$sh] with no lock, sidecar.sh profile prints its block and no lock line"
 
     # A flag written before it named a branch: its head= decides.
     grep -v '^branch=' "$r.flag" > "$r/$stamp_rel"

@@ -23,7 +23,7 @@
 #   sidecar.sh config set verify.hazards <json-array>   (each entry {reason, command?}; [] declares none)
 #   sidecar.sh config set conventions <json-array>   (one string per line of house style; [] declares none)
 #   sidecar.sh config set design <json {ref, note?}>   (one pointer the pack names and never fetches; "" declares none)
-#   sidecar.sh profile   (the repo-facts block a brief pastes: base ref, verify commands, hazards, conventions)
+#   sidecar.sh profile   (the repo-facts block a brief pastes: base ref, verify commands, hazards, conventions, and the review lock when one is on)
 #   sidecar.sh base-ref [--name] [--no-pr]   (the base branch: a ref safe as a range endpoint, or with --name the bare branch name; --no-pr skips the open PR's base)
 #   sidecar.sh range [<W-n>]   (the commits a slice's review covers: <start_sha>..HEAD, or <base-ref>..HEAD)
 #   sidecar.sh path <research|solutions|review-responses|handoffs>
@@ -1187,7 +1187,7 @@ PROFILE_JQ="$ONE_LINE_JQ"'
      | if length > 0 then "Not declared (ask before running anything not listed): " + join(", ") else empty end)'
 
 cmd_profile() {
-    local base sc errf body src
+    local base sc errf body src proj lock lb by at
     [ $# -eq 0 ] || die_usage "usage: sidecar.sh profile"
     in_repo || refuse "not inside a git repository"
     command -v jq >/dev/null 2>&1 || refuse "profile: jq is required to read the sidecar and is not on PATH; printing no profile"
@@ -1208,6 +1208,15 @@ cmd_profile() {
         body="$(jq -r --argjson fields "$VERIFY_FIELDS" "$PROFILE_JQ" "$src" 2>&1)"
     fi || refuse "profile: cannot read the repo facts from $src: $body"
     printf "## Repo profile (from the operator's sidecar; follow it)\nBase ref: %s\n%s\n" "$base" "$body"
+    # The post-review edit lock, read where the hook reads it, and the same who
+    # and when /execute Step 0 prints, so a brief says the branch is locked.
+    proj="$(lock_project 2>/dev/null)" || proj=""
+    lock="$proj/.claude/.review-stamped"
+    if [ -n "$proj" ] && [ -f "$lock" ]; then
+        lb="$(sed -n 's/^branch=//p' "$lock")"; by="$(sed -n 's/^by=//p' "$lock")"; at="$(sed -n 's/^at=//p' "$lock")"
+        printf 'Review lock: .claude/.review-stamped names %s (made by session %s at %s)\n' \
+            "${lb:-no branch}" "${by:-unknown}" "${at:-unknown}"
+    fi
 }
 
 # base_ref_of <name>: the range-endpoint ref for a base branch name, per the
