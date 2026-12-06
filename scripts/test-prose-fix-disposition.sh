@@ -672,7 +672,7 @@ footprint_block="$(extract_step1_block "$fix_findings_skill" "$FOOTPRINT_CHECK_H
 footprint_call="$(grep -vE '^[[:space:]]*(#|$)' <<< "$footprint_block" || true)"
 footprint_dir_ph="<this skill's directory>"
 footprint_sha_ph="<the SHA the fixer reported>"
-footprint_named_ph='"<each path the finding names, one quoted argument each>"'
+footprint_named_ph='"<first path the finding names>" "<each further path, as its own quoted argument>"'
 if [ "$(grep -c . <<< "$footprint_call")" -eq 1 ] && grep -qF -- "\"$footprint_dir_ph/scripts/footprint.sh\"" <<< "$footprint_call"; then
     ok "Step 1 calls scripts/footprint.sh in one line and carries none of its mechanics"
 else
@@ -707,9 +707,9 @@ shells=("$BASH")
 if command -v zsh >/dev/null 2>&1; then
     shells+=("zsh")
 elif [ -n "${CI:-}" ]; then
-    bad "zsh arm: zsh is not on PATH and CI is set, so the footprint block was not run under zsh"
+    bad "zsh arm: zsh is not on PATH and CI is set, so the footprint call was not run under zsh"
 else
-    printf '  SKIP zsh arm: zsh is not on PATH, so the footprint block was not run under zsh\n'
+    printf '  SKIP zsh arm: zsh is not on PATH, so the footprint call was not run under zsh\n'
 fi
 
 fp_base="$fixture/footprint-base"
@@ -940,7 +940,7 @@ brief_item_has() {
 }
 
 brief_item_has 4 "item 4 bounds the fix by kind: existing constructs only, every other site of a changed literal listed, blocked otherwise" \
-    "constructs that already appear in the repo" "literal" "needs a new construct"
+    "constructs that already appear in the repo" "its finding did not ask for" "literal limit or contract value" "needs a new construct"
 brief_item_has 5 "item 5 rules out the stash, which every worktree of the repo shares, and names the git archive copy instead" \
     "\`git stash\`" "\`git archive\`"
 # Item 6's own commit, above the fixup blocks: a refused commit has an outcome

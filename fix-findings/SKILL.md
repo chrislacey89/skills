@@ -229,10 +229,11 @@ The fixer's instructions, in order:
 4. **Write the smallest fix that closes the finding**, following the project's
    conventions. Do not fix anything the finding does not name; scope creep in a
    post-review commit is invisible to the review that has already run. **The
-   fix uses only constructs that already appear in the repo**, and adds no new
-   rule, check or step. When it changes a literal limit or contract value,
-   list every other site of that literal as item 3's `sibling:` lines, with
-   the search you ran. A fix that cannot close the finding this way reports
+   fix uses only constructs that already appear in the repo**, and adds no
+   rule, check or step its finding did not ask for. A regression test for the
+   finding, or a guard other callers already carry, is asked for. The other
+   sites of a literal limit or contract value it changes are item 3's
+   siblings. A fix that cannot close the finding this way reports
    **`blocked`** with the reason `needs a new construct` and makes **no
    commit**. **When
    the finding is about what a sentence claims rather than what something
@@ -259,8 +260,9 @@ The fixer's instructions, in order:
    argument, and report the exit status verbatim. The run comes before the
    commit, so those are the paths item 6 will commit, a new file included.
    When it does not, run `verify.test`. Do not use `git stash`: every
-   worktree of the repo shares one stash, so a pop can apply another branch's
-   work. To compare against the state before the fix, run the same command in
+   worktree of the repo
+   [shares one stash](https://git-scm.com/docs/git-worktree#_refs), so a pop
+   can apply another branch's work. To compare against the state before the fix, run the same command in
    a `git archive` copy of `HEAD`, as Step 2 does for the breaker. The
    controller runs `verify.test` in full once, after the last fixer and
    before the report, and names any failure against the fix commits.
@@ -273,10 +275,12 @@ The fixer's instructions, in order:
    the tree. On the `sidecar` backend the message follows
    [references/state-backend.md](references/state-backend.md) § Commit messages. One commit per fix — a fix
    squashed together with another is a fix nobody can read separately.
-   Commit without `--no-verify` or `-n`. When a hook refuses the commit, fix
-   what it names if that stays inside the finding, and commit again.
-   Otherwise report **`blocked`**, relay the hook's output, and make **no
-   commit**.
+   Do not skip or disable a commit hook by any means (`--no-verify`, `-n`, an
+   environment variable, a hooks-path override). When a hook refuses the
+   commit, fix what it names if that stays inside the finding, and commit
+   again. Otherwise leave the tree as you found it (restore every path you
+   edited, remove any file you created), report **`blocked`** with the hook's
+   output, and make **no commit**.
    **When the lines the finding anchors on came from one commit on this
    branch, and the branch is unshared, make it a fixup of that commit.** Find
    it from the finding's file and line range:
@@ -498,7 +502,7 @@ reported. It reads the fix commit's file list:
 
 ```bash
 # Did this fix stay inside what its finding named?
-bash "<this skill's directory>/scripts/footprint.sh" "<the SHA the fixer reported>" "<each path the finding names, one quoted argument each>"
+bash "<this skill's directory>/scripts/footprint.sh" "<the SHA the fixer reported>" "<first path the finding names>" "<each further path, as its own quoted argument>"
 ```
 
 A changed path the finding did not name, a new non-test file, a schema or
