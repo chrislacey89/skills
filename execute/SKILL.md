@@ -356,6 +356,7 @@ GATE_TERMS=".claude/.review-stamped
 # that adds no path above, so GATE_TERMS cannot see it. scripts/test-lfg-marker.sh
 # section 10 pins this list against those sentinel lines.
 GATE_SENTINELS="project-scope
+ignored-paths
 skip-record"
 if [ ! -f "$HOOK" ]; then
   echo "hooks-absent"

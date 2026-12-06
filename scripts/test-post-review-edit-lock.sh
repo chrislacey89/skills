@@ -1982,5 +1982,49 @@ for writer in "lfg/SKILL.md|tdd-skipped" "hackathon/SKILL.md|tdd-skipped"; do
     assert_eq 0 "$hook_status" "$wfile's writer: the marker opens the gate"
 done
 
+# -----------------------------------------------------------------------------
+
+section "15. a file git ignores is not gated, and a tracked one under it still is"
+
+# The project-scope clause lets through a file outside $CLAUDE_PROJECT_DIR as
+# no business of either clause. A file inside it that git ignores is the same
+# kind of file: never committed, never reviewed, so classifying it protects
+# nothing, and refusing it teaches a session to write it with a shell command
+# instead. `git check-ignore -q` exits 0 only for an ignored path, and it does
+# not report a tracked file as ignored (git-check-ignore docs), so a file that
+# will be committed stays gated; exit 1 and 128 fall through to the gate.
+
+ig="$scratch/ignored-project"
+ig_git() { GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$ig" "$@"; }
+mkdir -p "$ig/.context" "$ig/src"
+ig_git init -q -b main
+printf '.context/\n.claude/\n' > "$ig/.gitignore"
+printf 'tracked\n' > "$ig/.context/kept.py"
+ig_git add .gitignore
+ig_git add -f .context/kept.py
+ig_git commit -q --no-verify -m base
+ig_hook() {  # $1 = the file path the harness would present
+    local home="$proj"
+    proj="$ig"
+    run_hook "$1"
+    proj="$home"
+}
+
+ig_hook "$ig/.context/tool.py"
+assert_eq 0 "$hook_status" "a new file under an ignored folder is written with no classification marker"
+ig_hook ".context/new/dir/tool.py"
+assert_eq 0 "$hook_status" "…and so is one given as a relative path, in a folder that does not exist yet"
+ig_hook "$ig/.context/kept.py"
+assert_eq 2 "$hook_status" "a tracked file under the ignored folder is still refused"
+ig_hook "$ig/src/app.py"
+assert_eq 2 "$hook_status" "a file git does not ignore is still refused"
+mkdir -p "$ig/.claude"
+touch "$ig/$stamp_rel"
+ig_hook "$ig/.context/tool.py"
+assert_eq 0 "$hook_status" "on a stamped branch, the lock does not gate an ignored file either"
+ig_hook "$ig/src/app.py"
+assert_eq 2 "$hook_status" "…while it still refuses a file git does not ignore"
+rm -f "$ig/$stamp_rel"
+
 printf '\n---\n%d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]] || exit 1
