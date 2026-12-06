@@ -55,26 +55,33 @@ On the `sidecar` backend with no work item (the operator answered "none"), the l
 
 ### A size Concern the human accepted
 
-The Review-friendly Size dimension's remedy is a split, which no fix round makes. So `/pre-merge` Phase 4 asks the human once whether to split or accept, and records an accept as this block, with the slice's changed-line count when it was accepted. The PR body holds exactly one; a later accept replaces it. On the `sidecar` backend each accept is a new comment, and the newest one counts.
+The Review-friendly Size dimension's remedy is a split, which no fix round makes. So `/pre-merge` Phase 4 asks the human whether to split or accept, and records an accept as this block, with the branch's changed-line count when it was accepted. An accept holds while the count stays at or below the accepted one, so a fix round or a `/compound` commit that does not grow the branch past it asks nothing; a larger count asks again. The PR body holds exactly one; a later accept replaces it. On the `sidecar` backend each accept is a new comment, and the newest one counts.
 
-```markdown
-## Size Accepted
-
-<!-- size-accepted: 912 -->
-Accepted at 912 changed lines (additions plus deletions). A different count asks again.
-```
-
-The read below is the one `/pre-merge` and `/closeout` both run. An accept covers the slice only while its count is the one accepted.
+The block below prints the record, with `N` set to the count the read printed. Both counts in it are padded to seven characters, so a replacement never changes the body's length and `/pre-merge`'s never-shorter guard cannot refuse it, which is why that skill pins `SHORT_SHA` too:
 
 ```bash
-# Is a Review-friendly Size Concern accepted at the slice's current size?
-# Prints "size lines: <N>", then "size: accepted at <N> lines" or a "size: not
-# accepted" line; exits 1 with "size unread" on stderr when a read fails.
+N="<the count the size read printed>"
+printf '## Size Accepted\n\n<!-- size-accepted: %07d -->\nAccepted at %7d changed lines (additions plus deletions). A larger count asks again.\n' "$N" "$N"
+```
+
+The read below is the one `/pre-merge` and `/closeout` both run. It counts the way the Review-friendly Size dimension of `/pre-merge`'s review checklist does: additions plus deletions over `$BASE_REF...HEAD`, the base `/pre-merge` Phase 1 step 3 resolves, with a binary file counting as nothing.
+
+```bash
+# Is a Review-friendly Size Concern accepted at the branch's current size?
+# Prints "size lines: <N>", then "size: accepted at <A> lines (the branch has
+# <N> now)" or a "size: not accepted" line; exits 1 with "size unread" on
+# stderr when a read fails.
 SC="<this skill's directory>/references/sidecar.sh"
 W="<the slice's W-<n>, or empty>"
 PR="<the PR number, or empty>"
-RANGE=$(bash "$SC" range ${W:+"$W"}) || { echo "size unread: sidecar.sh range failed" >&2; exit 1; }
-BASE_REF="${RANGE%%..*}"   # where the slice starts: its recorded start, or the base
+BASE_BRANCH="<sibling slice branch for a stacked PR, else empty>"   # the one /pre-merge Phase 1 step 3 was given
+if [ -n "$BASE_BRANCH" ]; then
+  if git rev-parse --verify -q "origin/$BASE_BRANCH^{commit}" >/dev/null; then BASE_REF="origin/$BASE_BRANCH"
+  elif git rev-parse --verify -q "$BASE_BRANCH^{commit}" >/dev/null; then BASE_REF="$BASE_BRANCH"
+  else echo "size unread: neither origin/$BASE_BRANCH nor $BASE_BRANCH resolves" >&2; exit 1; fi
+else
+  BASE_REF=$(bash "$SC" base-ref) || { echo "size unread: sidecar.sh base-ref failed" >&2; exit 1; }
+fi
 STAT=$(git diff --numstat "$BASE_REF...HEAD") || { echo "size unread: git diff failed" >&2; exit 1; }
 # A binary file's counts are "-", and count as nothing.
 NOW=$(printf '%s\n' "$STAT" | awk '$1 ~ /^[0-9]+$/ { n += $1 } $2 ~ /^[0-9]+$/ { n += $2 } END { print n + 0 }')
@@ -90,9 +97,10 @@ case "$(bash "$SC" backend stamp)" in
       || { echo "size unread: the work item did not parse" >&2; exit 1; } ;;
   *) echo "size unread: sidecar.sh backend stamp failed" >&2; exit 1 ;;
 esac
-ACCEPTED=$(printf '%s\n' "$REC" | sed -n 's/.*<!-- size-accepted: \([0-9][0-9]*\) -->.*/\1/p' | tail -1)
-if [ -n "$ACCEPTED" ] && [ "$ACCEPTED" = "$NOW" ]; then echo "size: accepted at $NOW lines"
-elif [ -n "$ACCEPTED" ]; then echo "size: not accepted (accepted at $ACCEPTED lines; the slice has $NOW now)"
+# The padding's leading zeros are dropped; at least one digit is kept.
+ACCEPTED=$(printf '%s\n' "$REC" | sed -n 's/.*<!-- size-accepted: 0*\([0-9][0-9]*\) -->.*/\1/p' | tail -1)
+if [ -n "$ACCEPTED" ] && [ "$NOW" -le "$ACCEPTED" ]; then echo "size: accepted at $ACCEPTED lines (the branch has $NOW now)"
+elif [ -n "$ACCEPTED" ]; then echo "size: not accepted (accepted at $ACCEPTED lines; the branch has $NOW now)"
 else echo "size: not accepted"; fi
 ```
 

@@ -21,8 +21,12 @@
 #
 # The suite also runs Step 1's open-items read against a stubbed `gh` and a
 # planted PR body, the size read Step 1 shares with /pre-merge Phase 4
-# (docs/state-backend.md: an accepted size Concern is not open while the
-# slice's changed-line count is the one accepted) on both backends, and Step 5's project-directory check against planted paths.
+# (docs/state-backend.md: an accepted size Concern stays accepted while the
+# branch's changed-line count is at or below the accepted count, and a larger
+# count asks again) on both backends, the record that read parses (its counts
+# are padded, so a re-accept at a smaller count does not shorten the PR body
+# /pre-merge's never-shorter guard compares), and Step 5's project-directory
+# check against planted paths.
 # And it pins the prose that has no command to run: the single question, the
 # sentence that a menu pick is not the go-ahead, the git documentation the
 # prune block rests on, and the stop message.
@@ -403,15 +407,25 @@ run_size() {
     local b="${size_block//<this skill\'s directory>\/references\/sidecar.sh/$SCS}"
     b="${b//W=\"<the slice\'s W-<n>, or empty>\"/W=\"$2\"}"
     b="${b//PR=\"<the PR number, or empty>\"/PR=\"$3\"}"
+    b="${b//BASE_BRANCH=\"<sibling slice branch for a stacked PR, else empty>\"/BASE_BRANCH=\"\"}"
     : > "$tmp/calls"
     out="$(cd "$SZ" && GH_CALLS="$tmp/calls" PATH="$tmp/bin:$PATH" "$1" -c "$b" 2>&1)"; rc=$?
 }
-ACC3="$(printf '%s\n' '## Summary' '' '## Size Accepted' '' '<!-- size-accepted: 3 -->' 'Accepted at 3 changed lines (additions plus deletions). A different count asks again.')"
+# The record block, run as written: the PR body a size read finds after an accept.
+# shellcheck disable=SC2016  # the needle is the doc's literal text
+rec_block="$(block "$SB" '<!-- size-accepted: %07d -->')"
+if [ -n "$rec_block" ]; then ok "the size record is a fenced block in docs/state-backend.md"; else bad "the size record is a fenced block in docs/state-backend.md" "not found"; fi
+# record <N> — the record block's output with N filled in.
+record() { bash -c "${rec_block//N=\"<the count the size read printed>\"/N=\"$1\"}"; }
+ACC3="$(printf '%s\n\n' '## Summary'; record 3)"
+ACC9="$(printf '%s\n\n' '## Summary'; record 9)"
+# A re-accept at a smaller count replaces the record without shortening the body.
+check "a re-accept at a smaller count leaves the record the same length (912, then 95)" "$(record 912 | wc -c | tr -d ' ')" "$(record 95 | wc -c | tr -d ' ')"
 for sh in bash zsh; do
     if [ "$sh" = zsh ] && ! command -v zsh >/dev/null 2>&1; then printf '  SKIP zsh not installed\n'; continue; fi
     GH_BODY="$ACC3" run_size "$sh" "" 7
     has "[$sh] github: it prints the slice's count" "$out" "size lines: 3"
-    has "[$sh] github: a record at the current count is accepted" "$out" "size: accepted at 3 lines"
+    has "[$sh] github: a record at the current count is accepted" "$out" "size: accepted at 3 lines (the branch has 3 now)"
     check "[$sh] github: the only gh call reads the PR body" "pr view 7 --json body -q .body" "$(cat "$tmp/calls")"
     GH_BODY="$(printf '%s\n' '## Summary')" run_size "$sh" "" 7
     has "[$sh] github: no record is not accepted" "$out" "size: not accepted"
@@ -424,7 +438,9 @@ printf 'd\ne\n' >> "$SZ/f.txt" && git -C "$SZ" commit -q -am "two more lines"
 for sh in bash zsh; do
     if [ "$sh" = zsh ] && ! command -v zsh >/dev/null 2>&1; then continue; fi
     GH_BODY="$ACC3" run_size "$sh" "" 7
-    has "[$sh] github: a changed count is not accepted, and says both counts" "$out" "size: not accepted (accepted at 3 lines; the slice has 5 now)"
+    has "[$sh] github: a larger count is not accepted, and says both counts" "$out" "size: not accepted (accepted at 3 lines; the branch has 5 now)"
+    GH_BODY="$ACC9" run_size "$sh" "" 7
+    has "[$sh] github: a smaller count stays accepted, and says both counts" "$out" "size: accepted at 9 lines (the branch has 5 now)"
 done
 # The sidecar backend: the newest ## Size Accepted comment on the work item counts.
 git -C "$SZ" remote add origin "https://github.com/acme/size.git"
@@ -446,7 +462,7 @@ done
 for sh in bash zsh; do
     if [ "$sh" = zsh ] && ! command -v zsh >/dev/null 2>&1; then continue; fi
     run_size "$sh" "$SW" ""
-    has "[$sh] sidecar: the newest acceptance, at the current count, is accepted" "$out" "size: accepted at 5 lines"
+    has "[$sh] sidecar: the newest acceptance, at the current count, is accepted" "$out" "size: accepted at 5 lines (the branch has 5 now)"
     check "[$sh] sidecar: gh is never called" "" "$(cat "$tmp/calls")"
 done
 unset SKILL_KIT_SIDECAR_ROOT SKILL_KIT_RESEARCH_ARCHIVE
@@ -462,10 +478,13 @@ has "Step 1 shows the confirmation block with the list and the question" "$co" "
 has "Step 1 names the answers that are the confirmation, and that fix first is not" "$co" "A **merge as is** answer, or a **file as follow-ups, then merge** answer once the follow-ups are filed, is the confirmation the block waits for, so the user is not asked a second time; a **fix first** answer is not a go-ahead."
 hasnt "the text 'Step 3 merge confirmation' is gone from the skill" "$co" "Step 3 merge confirmation"
 has "Step 1 reads the unticked checklist lines" "$co" "Every unticked \`- [ ]\` line in the PR body"
-has "Step 1 leaves out a size Concern the size read prints as accepted" "$co" "Leave out a Review-friendly Size Concern while the size read in [references/state-backend.md](references/state-backend.md) § A size Concern the human accepted prints \`size: accepted\`"
+has "Step 1 shows a size Concern the size read prints as accepted, with its counts" "$co" "Show a Review-friendly Size Concern that the size read in [references/state-backend.md](references/state-backend.md) § A size Concern the human accepted prints as \`size: accepted\` as accepted, with the counts the read printed"
 pm="$(cat "$repo_root/pre-merge/SKILL.md")"
 has "pre-merge Phase 4 asks split or accept once, and never answers it" "$pm" "ask one question before the menu, **Split the branch** or **Accept the size**, and never answer it for the human"
-has "pre-merge's menu rule does not count an accepted size Concern as open" "$pm" "(a size Concern the size read above prints as \`size: accepted\` is not open here)"
+has "pre-merge's menu rule does not count an accepted size Concern as open" "$pm" "(a size Concern the size read above prints as \`size: accepted\` is not open here, and an open one leads with **Stop here**, as that paragraph says)"
+has "pre-merge: a size Concern left open leads the menu with Stop here, in place of /closeout or Open the PR" "$pm" "While the size Concern stays open after this (a **Split the branch** answer, a failed read, or a record that could not be written), this run's menu leads with **→ Stop here (recommended — no fix round can split the branch; re-planning the slices is yours, with \`/correct-course\` when the decomposition changes)**, which takes the place of \`/closeout\` or **Open the PR**, left off."
+has "pre-merge: a size Concern is never offered to a fix round" "$pm" "A size Concern is never an option in the which-findings question, nor among the Concerns handed to a later unattended round."
+has "pre-merge: a failed size read is unknown, as in /closeout, and asks nothing" "$pm" "When the read fails, relay its line, say beside the Concern that its state is unknown, as \`/closeout\` Step 1 does, and ask nothing."
 check "the shared doc has the size section's heading once" 1 "$(grep -c '^### A size Concern the human accepted$' "$SB")"
 for d in "$CO" "$repo_root/pre-merge/SKILL.md"; do
     has "$(basename "$(dirname "$d")") cites that section" "$(cat "$d")" "(references/state-backend.md) § A size Concern the human accepted"
