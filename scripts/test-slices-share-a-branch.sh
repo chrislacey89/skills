@@ -442,8 +442,7 @@ done
 git -C "$CP" commit -q --allow-empty -m "Polish the totals report"
 for sh in $shells; do
     GH_VIEW="MERGEABLE CLEAN APPROVED" run_pre "$sh"
-    check "$sh: an unpushed commit is not ready" "closeout: not ready: 1 commit(s) not pushed" "$out"
-    check "$sh: …and the PR is not read" "" "$(cat "$tmp/calls")"
+    check "$sh: an unpushed commit is not ready, and the PR is not read" "closeout: not ready: 1 commit(s) not pushed|" "$out|$(cat "$tmp/calls")"
 done
 git -C "$CP" checkout -q -b local-only
 for sh in $shells; do
@@ -462,6 +461,8 @@ section "the prose says where Stamp only can exist"
 # shellcheck disable=SC2016  # the needles are the skill's literal text
 {
 check "the deferred-PR paragraph offers Stamp only" 1 "$(grep -c '^\*\*While Phase 2 is deferred, lead with the PR\.\*\*.*\*\*Stamp only' "$PM")"
+check "the Stamp only menu offers /compound on this branch after Stop here, only when a lesson emerged" 1 "$(grep -c '^\*\*A branch that records Stamp only gets neither menu\.\*\*.*Lead with \*\*→ Stop here.*When Phase 4.s \*"if — and only if — a durable lesson emerged"\* condition holds, offer \*\*`/compound` on this branch (capture the lesson; it lands with the branch this one is stacked under)\*\* after it' "$PM")"
+check "Phase 4's handoff line has a no-PR form for a Stamp only branch" 1 "$(grep -c 'the line reads `\*\*Input:\*\* branch <name>, Stamp only (no PR)' "$PM")"
 check "the Stamp only menu leads with something other than the PR, /compound, or /closeout" 1 "$(grep -c '^\*\*A branch that records Stamp only gets neither menu\.\*\*.*leave out \*\*Open the PR\*\*, \*\*`/compound` in this PR\*\*, and \*\*`/closeout`\*\*.*Lead with \*\*→ Stop here' "$PM")"
 check "it says the option needs the sidecar stamp backend" 1 "$(grep -c '^\*\*While Phase 2 is deferred.*on the `github` backend the stamp lives in the PR body' "$PM")"
 }
