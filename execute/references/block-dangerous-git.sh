@@ -295,12 +295,12 @@ inspect_git() {
             # Verified against git: -D, --delete --force, and -f -d are three
             # spellings of the same force-delete, in any flag order.
             if has "$flags" -D; then
-                REASON="force branch delete — discards unmerged commits"
+                REASON="force branch delete — discards unmerged commits; if its PR is merged, /closeout Step 6's prune block deletes it on proof"
                 return 1
             fi
             if has "$flags" -d || has "$flags" --delete; then
                 if has "$flags" -f || has "$flags" --force; then
-                    REASON="force branch delete — discards unmerged commits"
+                    REASON="force branch delete — discards unmerged commits; if its PR is merged, /closeout Step 6's prune block deletes it on proof"
                     return 1
                 fi
             fi

@@ -223,6 +223,21 @@ assert_blocked_form 'git branch -D feature'            'short combined force-del
 assert_blocked_form 'git branch -d -f feature'         'force after delete'
 assert_blocked_form 'git branch --force --delete feat' 'long forms, reversed order'
 
+# The refusal stays, and names the route that exists for a merged branch:
+# /closeout Step 6's prune block deletes it on proof (#809). Read from the
+# guard's own stderr, for every spelling, and absent from other refusals.
+guard_says() { jq -nc --arg c "$1" '{tool_input: {command: $c}}' | { bash "$script" >/dev/null; } 2>&1; }
+for form in 'git branch -D feature' 'git branch -d -f feature' 'git branch --force --delete feat'; do
+    case "$(guard_says "$form")" in
+        *"/closeout Step 6"*"prune"*) assert_eq named named "the refusal for '$form' names /closeout Step 6's prune" ;;
+        *) assert_eq named "$(guard_says "$form")" "the refusal for '$form' names /closeout Step 6's prune" ;;
+    esac
+done
+case "$(guard_says 'git push -f origin main')" in
+    *"/closeout"*) assert_eq absent named "a force-push refusal does not name the prune" ;;
+    *) assert_eq absent absent "a force-push refusal does not name the prune" ;;
+esac
+
 # The `--` separator is the canonical form in many workflows and is exactly as
 # destructive as the form without it.
 assert_blocked_form 'git checkout -- .'                'pathspec after the -- separator'

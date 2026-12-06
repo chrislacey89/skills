@@ -128,8 +128,10 @@ guard_rc() {
 section "the prune block, run under the guard, bash and zsh"
 
 n=0
-# mkfix <squash|merge> — $R: a repo on main with an origin; branch feat holds
-# two commits and has been merged into main. Prints nothing; sets R, FEAT_TIP.
+# mkfix <squash|merge> [keep] — $R: a repo on main with an origin; branch feat
+# holds two commits and has been merged into main. With keep, the remote branch
+# survives the merge, as when a PR is merged on the forge without deleting it.
+# Prints nothing; sets R, FEAT_TIP.
 mkfix() {
     n=$((n + 1))
     R="$tmp/fix$n"
@@ -151,7 +153,7 @@ mkfix() {
         git -C "$R" merge -q --no-ff feat -m "merge feat"
     fi
     git -C "$R" push -q origin main
-    git -C "$R" push -q origin --delete feat   # what --delete-branch did at merge
+    [ "${2:-}" = keep ] || git -C "$R" push -q origin --delete feat   # what --delete-branch did at merge
 }
 
 # run_prune <shell> — the extracted block, placeholders filled, run in $R after
@@ -227,6 +229,15 @@ for sh in bash zsh; do
     check "[$sh] the block exits 0" 0 "$rc"
     check "[$sh] the branch ref is gone" no "$(branch_exists)"
     check "[$sh] gh was not called" "" "$(cat "$tmp/calls")"
+
+    section "[$sh] merged on the forge, outside /closeout: the block runs on its own"
+    # No other /closeout step runs first: the PR was merged on the forge with
+    # its remote branch kept, and the block is run with only B and N filled in.
+    mkfix squash keep
+    GH_STATE=MERGED GH_HEAD="$FEAT_TIP" run_prune "$sh"
+    check "[$sh] the guard allowed the block" "" "$(grep -F 'guard refused' <<<"$out")"
+    check "[$sh] the block exits 0" 0 "$rc"
+    check "[$sh] the branch ref is gone" no "$(branch_exists)"
 
     section "[$sh] the branch is already gone: nothing to prune, no forge call"
     mkfix squash
@@ -396,6 +407,7 @@ has "Step 1 reads the breaker verdicts" "$co" "\`survived\` or \`not-run\`"
 has "Step 6 cites git's own documentation for update-ref" "$co" "https://git-scm.com/docs/git-update-ref"
 has "Step 6 cites git's own documentation for branch -d" "$co" "https://git-scm.com/docs/git-branch"
 has "Step 6 names the proof it rests on" "$co" "the PR's state is \`MERGED\` and the local tip equals the PR's head"
+has "Step 6 says the block runs on its own for a PR merged outside /closeout" "$co" "for a branch whose PR was merged outside \`/closeout\`"
 has "Step 5 prints the stop message" "$co" "This session's project hooks no longer run. Start the next piece of work in a new session."
 has "Step 5 cites the hooks reference rather than restating it" "$co" "https://code.claude.com/docs/en/hooks"
 has "Step 5 tells the user when the check could not tell" "$co" "If the check printed the \`project-dir-unknown:\` line, tell the user in your report that it could not tell"
