@@ -2285,7 +2285,7 @@ merge_case() {  # $1 = shell, $2 = clean | ordinary | compound | resolved | topi
     esac
     case "$kind" in
         compound)
-            assert_eq "delta is a /compound entry — do not re-recommend /compound; the exit is /closeout" "$verdict" \
+            assert_eq "delta is a /compound entry — do not re-recommend /compound; the exit is /closeout, or Stop here on a Stamp-only branch" "$verdict" \
                 "$sh: Phase 4's /compound check: a lesson and a clean merge from the base is a /compound entry, not code"
             # Control: the three-dot diff, which the empty placeholder reads, names the base's file.
             assert_eq "" "$(cd "$r" && env -u BASE_REF SCOPE_FROM="$stamped" "$sh" -c "$(fill_resolution "$compound_template" "")" 2>&1)" \

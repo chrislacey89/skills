@@ -302,7 +302,7 @@ assert_eq "" "$(run_closeout "$HEAD_SHA" "$HEAD_SHA")" \
 
 # Delta = the docs-only entry alone: this is the re-run /compound handed back,
 # and the recommendation must be suppressed so the cycle terminates.
-assert_eq "delta is a /compound entry — do not re-recommend /compound; the exit is /closeout" \
+assert_eq "delta is a /compound entry — do not re-recommend /compound; the exit is /closeout, or Stop here on a Stamp-only branch" \
     "$(run_premerge "$DOCS_ONLY_SHA" "$REVIEWED_SHA")" \
     "/pre-merge suppresses the /compound recommendation when the delta holds only docs/solutions/ paths"
 
@@ -315,7 +315,7 @@ assert_eq "" "$(run_premerge "$WITH_CODE_SHA" "$REVIEWED_SHA")" \
 # Delta = entry plus the root glossary (#512): the glossary is the Vocabulary
 # check's output, staged with the lesson, so this is still the re-run /compound
 # handed back and the recommendation is suppressed.
-assert_eq "delta is a /compound entry — do not re-recommend /compound; the exit is /closeout" \
+assert_eq "delta is a /compound entry — do not re-recommend /compound; the exit is /closeout, or Stop here on a Stamp-only branch" \
     "$(run_premerge "$WITH_GLOSSARY_SHA" "$WITH_CODE_SHA")" \
     "/pre-merge suppresses the recommendation when the delta holds docs/solutions/ and the root glossary only"
 
@@ -453,9 +453,11 @@ mk_repo() {
     ( cd "$r" && bash "$SCS" work set "$w" branch stack >/dev/null ) || fatal "work set branch failed for $1"
     [[ -z "${3:-}" ]] || ( cd "$r" && bash "$SCS" work set "$w" pr_mode "$3" >/dev/null ) || fatal "work set pr_mode failed for $1"
 }
-# run_commit <name> — the block in that repo; prints its output.
+# run_commit <name> [<sidecar.sh>] — the block in that repo, with the given
+# sidecar.sh (the real one by default) and no work item named; prints its output.
 run_commit() {
-    local b="${commit_block//<this skill\'s directory>\/references\/sidecar.sh/$SCS}"
+    local b="${commit_block//<this skill\'s directory>\/references\/sidecar.sh/${2:-$SCS}}"
+    b="${b//W=\"<the work item your caller named, or empty>\"/W=\"\"}"
     b="$(grep -v '^git add ' <<<"$b")"
     b="${b//git commit -m/git commit -q --allow-empty -m}"
     b="${b//git push/echo PUSHED}"
@@ -473,6 +475,20 @@ assert_eq "1" "$(grep -c 'PUSHED' <<<"$out" || true)" "a branch that gets a PR: 
 mk_repo onforge noinit
 out="$(run_commit onforge)"
 assert_eq "1" "$(grep -c 'PUSHED' <<<"$out" || true)" "the github backend: the block pushes"
+# When the PR mode cannot be read (pr-mode fails, or answers neither "pr" nor
+# "none <W-n>"), the block stops before the commit and pushes nothing.
+# shellcheck disable=SC2016  # the stubs' own "$1" and "$@" expand when they run
+printf '#!/usr/bin/env bash\n[ "$1 ${2:-}" = "work pr-mode" ] && { echo refused >&2; exit 1; }\nexec bash "%s" "$@"\n' "$SCS" > "$scratch/pr-mode-fails.sh"
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\n[ "$1 ${2:-}" = "work pr-mode" ] && { echo maybe; exit 0; }\nexec bash "%s" "$@"\n' "$SCS" > "$scratch/pr-mode-odd.sh"
+for stub in fails odd; do
+    mk_repo "unread-$stub" init
+    before="$(git -C "$scratch/unread-$stub" rev-list --count HEAD)"
+    out="$(run_commit "unread-$stub" "$scratch/pr-mode-$stub.sh")"
+    assert_eq "$before|0" "$(git -C "$scratch/unread-$stub" rev-list --count HEAD)|$(grep -c 'PUSHED' <<<"$out" || true)" \
+        "PR mode unread ($stub): nothing is committed and nothing is pushed"
+    assert_eq "1" "$(grep -c '^compound aborted: ' <<<"$out" || true)" "PR mode unread ($stub): the block says it stopped"
+done
 # The hand-back is the same on both paths: the prose says the Stamp-only commit still goes to the re-run.
 assert_eq "1" "$(grep -c 'On a branch that records Stamp only' <<<"$phase5" || true)" \
     "Phase 5 names the Stamp-only case beside the in-PR path"
