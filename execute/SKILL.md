@@ -273,8 +273,9 @@ if [ -f "$REL" ]; then
   if [ -n "$B" ] && grep -qxF -- "branch=$B" "$REL"; then
     echo "release in progress: $REL names $B, so it is left for /pre-merge"
   else
-    RB=$(sed -n 's/^branch=//p' "$REL")
-    rm -f "$REL" && echo "release record removed: it names ${RB:-no branch}, not ${B:-a detached HEAD}"
+    RB=$(sed -n 's/^branch=//p' "$REL"); [ -n "$RB" ] || RB="no branch"
+    HERE="${B:-a detached HEAD}"
+    rm -f "$REL" && echo "release record removed: it names $RB, not $HERE"
   fi
 fi
 ```
