@@ -355,7 +355,8 @@ GATE_TERMS=".claude/.review-stamped
 # Every `# gate: <name>` sentinel in the hook body, one name per line: a clause
 # that adds no path above, so GATE_TERMS cannot see it. scripts/test-lfg-marker.sh
 # section 10 pins this list against those sentinel lines.
-GATE_SENTINELS="project-scope"
+GATE_SENTINELS="project-scope
+skip-record"
 if [ ! -f "$HOOK" ]; then
   echo "hooks-absent"
 else
@@ -405,7 +406,7 @@ fi
 
 **TDD classification gate.** Step 3 requires classifying the work before writing any code. `/tdd` creates `.claude/.tdd-active` with a `!` command the harness runs when the skill loads, without the model, except in auto mode for a command that would need approval, where the skill loads with an instruction for the model to run it instead ([Claude Code skills docs](https://code.claude.com/docs/en/skills)), so count the marker as created once its `TDD marker created` line has printed; visual frontend creates `.claude/.tdd-skipped`; `/lfg` creates `.claude/.lfg-active`; `sidecar.sh stamp release` creates `.claude/.post-review-edit`. A PreToolUse hook blocks all `.ts` file writes unless one of these markers exists. Step 6 removes every one of them after commit.
 
-**Trivial-task exception.** A single-commit cleanup unrelated to active feature work may skip classification by creating `.claude/.tdd-skipped` directly. The four conditions that all have to hold, and what to do when one does not, are stated once in [references/trivial-task-rule.md](references/trivial-task-rule.md).
+**Trivial-task exception.** A single-commit cleanup unrelated to active feature work may skip classification by writing `.claude/.tdd-skipped` with the block in the rule below, which marks it `kind=trivial` so it stops counting after its one commit. The four conditions that all have to hold, and what to do when one does not, are stated once in [references/trivial-task-rule.md](references/trivial-task-rule.md).
 
 **Assumptions validation gate.** If the task is a GitHub issue with an "Assumptions from Parent PRD" section, spend 60 seconds checking each listed assumption against current reality before proceeding. For each:
 
@@ -647,9 +648,14 @@ Before implementing, check the project's stack and load relevant best practices.
 
 - [ ] **Backend code** → invoke `/tdd` now (creates `.claude/.tdd-active`)
 - [ ] **Behavior-heavy frontend** (reducers, state machines, validation, accessibility, interaction regressions) → invoke `/tdd` now (creates `.claude/.tdd-active`)
-- [ ] **Visual/layout/styling/copy frontend** → run: `mkdir -p .claude && touch .claude/.tdd-skipped`
+- [ ] **Visual/layout/styling/copy frontend** → write the skip marker with the block below, with `REASON` filled in
 
-A PreToolUse hook blocks all `.ts` file writes unless one of these markers exists. Do not write implementation code until you have classified the work.
+```bash
+REASON="<one line: why this work is visual, layout, styling, or copy only>"
+mkdir -p "$CLAUDE_PROJECT_DIR/.claude" && printf 'reason=%s\nat=%s\nbranch=%s\nhead=%s\n' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git -C "$CLAUDE_PROJECT_DIR" branch --show-current)" "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse -q --verify HEAD)" > "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped"
+```
+
+A PreToolUse hook blocks all `.ts` file writes unless one of these markers exists. Do not write implementation code until you have classified the work. The hook counts the skip marker only while it records a reason and names the checked-out branch, and it appends each write the marker lets through as a `wrote=` line, which Step 6 hands to the reviewer.
 
 If `/tdd` is not available, follow this minimum discipline:
 
@@ -980,9 +986,10 @@ Wait for the user to review and confirm. Items they flag as needing a fix go und
 
 All commits should already be done by this point. This step handles post-implementation cleanup and the transition to `/pre-merge`. It removes only the classification markers — it deliberately does **not** tear down the worktree or branch. That is `/closeout`'s job at the pipeline tail, after the PR merges; removing the worktree here would destroy the branch before it is reviewed and merged.
 
-Remove the classification markers:
+Remove the classification markers. The block prints the skip marker's record first: put its `reason=` and every `wrote=` path in the Review Notes below, under **Verification skipped, and why**.
 
 ```bash
+[ ! -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped" ] || cat "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped"
 rm -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-active" "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped" "$CLAUDE_PROJECT_DIR/.claude/.lfg-active" "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit"
 ```
 
@@ -1043,6 +1050,7 @@ Hand it to the reviewer instead, as a `## Review Notes` block. Where the block i
 **Name the version whenever the repo pins the tool, and say whether local gates ran.** A bare "lint clean" is a claim about *whichever* binary happened to be on `PATH`, and linters disagree across releases in both directions — so the reviewer cannot tell whether it describes the merge gate or a different instrument. Two lines close it: give the version beside any pinned tool's row, and state once whether the repo's own pre-commit/pre-push hooks were active for this branch. A branch whose hooks never ran is not disqualified; it is *differently evidenced*, and the reviewer needs to know which they are reading.
 
 **Verification skipped, and why**
+- `/tdd` — skipped under the skip marker: `reason=header spacing only`; it let through `src/components/Header.tsx`.
 - Tier 2.7 — not applicable: test runtime and deploy runtime are both Node 22.
 - Tier 2.5 dev-server boot — skipped, no Postgres available in this environment.
 

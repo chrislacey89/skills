@@ -697,6 +697,8 @@ PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
 mkdir -p "$PROJECT_DIR/.claude" && printf 'by=%s\nat=%s\nhead=%s\n' "$CLAUDE_CODE_SESSION_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$REVIEWED_SHA" > "$PROJECT_DIR/.claude/.review-stamped"
 # A stamped branch carries no classification marker. /execute Step 6 removes
 # them, but a session that reached this review some other way may still hold one.
+# Print what any of them recorded first, so a skipped /tdd reaches the report.
+grep -H . "$PROJECT_DIR/.claude/.tdd-active" "$PROJECT_DIR/.claude/.tdd-skipped" "$PROJECT_DIR/.claude/.lfg-active" "$PROJECT_DIR/.claude/.post-review-edit" 2>/dev/null || true
 rm -f "$PROJECT_DIR/.claude/.tdd-active" "$PROJECT_DIR/.claude/.tdd-skipped" "$PROJECT_DIR/.claude/.lfg-active" "$PROJECT_DIR/.claude/.post-review-edit"
 ```
 
@@ -760,6 +762,8 @@ PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
 mkdir -p "$PROJECT_DIR/.claude" && printf 'by=%s\nat=%s\nhead=%s\n' "$CLAUDE_CODE_SESSION_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$REVIEWED_SHA" > "$PROJECT_DIR/.claude/.review-stamped"
 # A stamped branch carries no classification marker. /execute Step 6 removes
 # them, but a session that reached this review some other way may still hold one.
+# Print what any of them recorded first, so a skipped /tdd reaches the report.
+grep -H . "$PROJECT_DIR/.claude/.tdd-active" "$PROJECT_DIR/.claude/.tdd-skipped" "$PROJECT_DIR/.claude/.lfg-active" "$PROJECT_DIR/.claude/.post-review-edit" 2>/dev/null || true
 rm -f "$PROJECT_DIR/.claude/.tdd-active" "$PROJECT_DIR/.claude/.tdd-skipped" "$PROJECT_DIR/.claude/.lfg-active" "$PROJECT_DIR/.claude/.post-review-edit"
 ```
 

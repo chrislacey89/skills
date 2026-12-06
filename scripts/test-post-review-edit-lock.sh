@@ -282,6 +282,38 @@ archive_block="$(fenced_bash_block fix-findings/SKILL.md 'git archive' || true)"
 tdd_marker_remove="$(fenced_bash_block execute/SKILL.md 'rm -f.*tdd-active' || true)"
 [ -n "$tdd_marker_remove" ] || fatal "no classification-marker removal found in execute/SKILL.md Step 6"
 
+# The skip marker's writer. The hook reads the skip marker's record (reason=,
+# branch=, and for a trivial task kind= and head=), so a fixture that touches it
+# empty is refused like a write with no marker at all. Every fixture below that
+# needs it writes it with /execute Step 3's own block, its REASON placeholder
+# filled. Writers sit at column 0 or under a list item, so this reader takes a
+# fence at any indent and strips that indent from the body; like
+# fenced_bash_block it exits 2 when more than one block matches.
+any_bash_block() {  # $1 = file, $2 = ERE matched against the block body
+    awk -v re="$2" -v file="$1" '
+        /^[[:space:]]*```bash$/        { match($0, /^[[:space:]]*/); ind = RLENGTH; buf = ""; inblock = 1; next }
+        inblock && /^[[:space:]]*```$/ { if (buf ~ re) { found++; if (found == 1) hit = buf }
+                                         inblock = 0; next }
+        inblock                        { buf = buf substr($0, ind + 1) "\n" }
+        END                            { if (found > 1) { printf "any_bash_block: %d fenced bash blocks in %s match /%s/\n", found, file, re > "/dev/stderr"; exit 2 }
+                                         if (found == 1) { printf "%s", hit; exit 0 }
+                                         exit 1 }
+    ' "$1"
+}
+# sed, not ${1//…}: a bash pattern has no [^>]*, and `*` would run past the
+# placeholder's closing `>"` to the last one in the block.
+# shellcheck disable=SC2001
+fill_reason() { sed 's/REASON="<[^>]*>"/REASON="suite fixture"/' <<<"$1"; }
+
+skip_block="$(any_bash_block execute/SKILL.md 'reason=%s' || true)"
+[ -n "$skip_block" ] || fatal "no skip-marker writer (a block writing reason=%s) found in execute/SKILL.md Step 3"
+skip_write="$(fill_reason "$skip_block")"
+skip_arg="$(sed -n 's|.*> "\([^"]*\)".*|\1|p' <<<"$skip_write")"
+skip_rel="${skip_arg#*/}"
+if [ -z "$skip_rel" ] || [ "$skip_rel" = "$skip_arg" ]; then
+    fatal "could not read a project-relative skip-marker path out of /execute Step 3's writer"
+fi
+
 # --- The flag paths, read out of the writers rather than typed here ----------
 
 # Each flag is written with a redirect (#811), so its path is the target of the
@@ -360,12 +392,23 @@ run_hook() {  # $1 = the file path the harness would present
         | CLAUDE_PROJECT_DIR="$proj" bash "$hook_file" 2>&1 >/dev/null)" || hook_status=$?
 }
 
+# One flag, made the way its writer makes it: the skip marker through
+# /execute Step 3's block, every other flag by touch, since the hook reads only
+# that those exist.
+make_flag() {  # $1 = a project-relative flag path
+    mkdir -p "$proj/$(dirname "$1")"
+    if [ "$1" = "$skip_rel" ]; then
+        run_documented "$proj" "$skip_write" "$proj" 2>/dev/null
+    else
+        touch "$proj/$1"
+    fi
+}
+
 set_flags() {  # each argument is a project-relative flag path to create
     find "$proj/.claude" -mindepth 1 -delete
     local flag
     for flag in "$@"; do
-        mkdir -p "$proj/$(dirname "$flag")"
-        touch "$proj/$flag"
+        make_flag "$flag"
     done
 }
 
@@ -779,7 +822,7 @@ else
         "…and the lock is released: the refusal is clause 1's, not the lock's"
 fi
 
-touch "$proj/$some_marker"
+make_flag "$some_marker"
 run_hook "src/service.ts"
 assert_eq 0 "$hook_status" "…and re-classifying the next slice's work reopens the gate with no stamp left to fight"
 
@@ -1835,6 +1878,109 @@ release_subdir() {
     assert_eq "stamped|-|-|-" "$(flags)" "subdirectory project dir: the re-stamp leaves no released flag in either directory"
 }
 release_subdir
+
+# -----------------------------------------------------------------------------
+
+section "14. the skip marker counts only while its record holds"
+
+# The skip marker is the one classification marker the gated session writes
+# itself, by hand, with no skill in between. Before it carried a record, the
+# hook tested only that the file existed and its own refusal named the touch
+# that made one, so the gate's cheapest exit was a file with no reason, no
+# branch and no end. The hook now reads the record: no reason= line, or a
+# branch= line that is not the checked-out branch, and the marker does not
+# count; a kind=trivial marker also stops counting once HEAD moves past its
+# head= line, so it covers one commit. Every write it lets through is appended
+# as wrote=<path>, which /execute Step 6 and /pre-merge Phase 4 print before
+# their rm. All four writers are run as written, and each must produce a
+# record the hook accepts.
+
+sk="$scratch/skip-project"
+sk_git() { GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$sk" "$@"; }
+mkdir -p "$sk"
+sk_git init -q -b main
+printf 'base\n' > "$sk/base.txt"
+sk_git add base.txt
+sk_git commit -q --no-verify -m base
+sk_hook() {  # $1 = the file path the harness would present
+    local home="$proj"
+    proj="$sk"
+    run_hook "$1"
+    proj="$home"
+}
+sk_write() {  # $1 = writer text, REASON already filled
+    rm -f "$sk/$skip_rel"
+    ( cd "$sk" && CLAUDE_PROJECT_DIR="$sk" bash -c "$1" ) >/dev/null 2>&1
+}
+sk_commit() {
+    printf '%s\n' "$1" >> "$sk/base.txt"
+    sk_git commit -q --no-verify -am "$1"
+}
+
+if grep -qxF "$skip_rel" <<<"$tdd_flags"; then
+    assert_eq ok ok "/execute Step 3's writer writes a marker the hook's clause 1 tests ($skip_rel)"
+else
+    assert_eq "$skip_rel among the hook's markers" "$(tr '\n' ' ' <<<"$tdd_flags")" \
+        "/execute Step 3's writer writes a marker the hook's clause 1 tests ($skip_rel)"
+fi
+
+# The refusal stops offering the marker as a route.
+assert_eq 0 "$(grep -cF "$skip_rel" <<<"$class_msg" || true)" \
+    "clause 1's refusal does not name the skip marker as a way through"
+
+mkdir -p "$sk/$(dirname "$skip_rel")"
+: > "$sk/$skip_rel"
+sk_hook "src/a.ts"
+assert_eq 2 "$hook_status" "an empty skip marker does not open the gate"
+if grep -qF "$class_msg" <<<"$hook_err"; then
+    assert_eq "clause 1" "clause 1" "…and clause 1 is what refuses it"
+else
+    assert_eq "clause 1" "$hook_err" "…and clause 1 is what refuses it"
+fi
+
+sk_write "$skip_write"
+sed 's/^reason=.*/reason=/' "$sk/$skip_rel" > "$scratch/no-reason" && cp "$scratch/no-reason" "$sk/$skip_rel"
+sk_hook "src/a.ts"
+assert_eq 2 "$hook_status" "a skip marker whose reason= is empty does not open the gate"
+
+sk_write "$skip_write"
+sk_hook "src/a.ts"
+assert_eq 0 "$hook_status" "/execute Step 3's writer: the marker opens the gate"
+assert_eq 1 "$(grep -cxF 'wrote=src/a.ts' "$sk/$skip_rel" || true)" \
+    "…and the write it let through is appended to it as wrote=<path>"
+sk_hook "src/b.ts"
+assert_eq "wrote=src/a.ts|wrote=src/b.ts" "$(grep '^wrote=' "$sk/$skip_rel" | paste -sd'|' -)" \
+    "…one wrote= line per write, in order"
+
+sk_commit visual
+sk_hook "src/a.ts"
+assert_eq 0 "$hook_status" "a marker with no kind=trivial still counts after a commit"
+
+sk_git switch -q -c other
+sk_hook "src/a.ts"
+assert_eq 2 "$hook_status" "a marker whose branch= is not the checked-out branch does not open the gate"
+sk_git switch -q main
+
+trivial_block="$(any_bash_block docs/trivial-task-rule.md 'kind=trivial' || true)"
+[ -n "$trivial_block" ] || fatal "no trivial-task writer (a block writing kind=trivial) found in docs/trivial-task-rule.md"
+sk_write "$(fill_reason "$trivial_block")"
+sk_hook "src/a.ts"
+assert_eq 0 "$hook_status" "the trivial-task rule's writer: the marker opens the gate"
+sk_commit trivial
+sk_hook "src/a.ts"
+assert_eq 2 "$hook_status" "a kind=trivial marker stops counting once HEAD moves past its head= line"
+
+for writer in "lfg/SKILL.md|tdd-skipped" "hackathon/SKILL.md|tdd-skipped"; do
+    wfile="${writer%%|*}"
+    wblock="$(any_bash_block "$wfile" "reason=%s.*${writer#*|}" || true)"
+    if [ -z "$wblock" ]; then
+        assert_eq "a skip-marker writer" "none" "$wfile has one skip-marker writer that records a reason"
+        continue
+    fi
+    sk_write "$(fill_reason "$wblock")"
+    sk_hook "src/a.ts"
+    assert_eq 0 "$hook_status" "$wfile's writer: the marker opens the gate"
+done
 
 printf '\n---\n%d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]] || exit 1

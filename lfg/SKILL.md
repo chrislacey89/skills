@@ -190,9 +190,10 @@ nothing to a sidecar and skips this check.
 
 ### Tiny path
 
-1. Create the skip marker, exactly as the trivial rule directs:
+1. Create the skip marker, exactly as the trivial rule directs, with `REASON` filled in:
    ```bash
-   mkdir -p "$CLAUDE_PROJECT_DIR/.claude" && touch "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped"
+   REASON="<one line: why this fix is trivial>"
+   mkdir -p "$CLAUDE_PROJECT_DIR/.claude" && printf 'reason=%s\nkind=trivial\nat=%s\nbranch=%s\nhead=%s\n' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git -C "$CLAUDE_PROJECT_DIR" branch --show-current)" "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse -q --verify HEAD)" > "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped"
    ```
 2. Make the fix.
 3. Run it. Execute whatever proves the fix: the command, the page, or the existing test. A fix you only read counts as unverified.

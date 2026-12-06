@@ -464,11 +464,12 @@ nothing in this phase moves the freeze or the submit-by time.
    unless a classification marker exists, so a rung that is visual, layout,
    styling, or copy only, and so does not go through `/tdd`, first creates
    the skip marker at the project root, where the hook looks, not in the
-   current directory:
+   current directory, with `REASON` filled in:
 
    ```bash
    ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
-   mkdir -p "$ROOT/.claude" && touch "$ROOT/.claude/.tdd-skipped"
+   REASON="<one line: why this rung is visual, layout, styling, or copy only>"
+   mkdir -p "$ROOT/.claude" && printf 'reason=%s\nat=%s\nbranch=%s\nhead=%s\n' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git -C "$ROOT" branch --show-current)" "$(git -C "$ROOT" rev-parse -q --verify HEAD)" > "$ROOT/.claude/.tdd-skipped"
    ```
 3. Run the tests, commit, and push. Then watch every CI run for the pushed
    commit until each finishes ([`gh run watch`](https://cli.github.com/manual/gh_run_watch)).

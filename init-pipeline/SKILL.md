@@ -29,7 +29,7 @@ The list is deliberately not restated in this file. It was, and the copy was wro
 
 Create `.claude/hooks/enforce-classification.sh` and make it executable. This blocks Write/Edit to implementation files unless the `/execute` Step 3 classification gate has been passed.
 
-The hook checks for any of `.claude/.tdd-active` (TDD invoked), `.claude/.tdd-skipped` (visual frontend, explicitly opted out), `.claude/.lfg-active` (`/lfg` proof-of-concept mode), or `.claude/.post-review-edit` (`sidecar.sh stamp release` opened the review lock for an edit that is not a finding). No path checking beyond the trigger surface — it enforces "did you go through the gate?"
+The hook checks for any of `.claude/.tdd-active` (TDD invoked), `.claude/.tdd-skipped` (visual frontend or a trivial task, explicitly opted out; it counts only while the record it carries holds: a `reason=`, the checked-out branch, and for a trivial task its one commit), `.claude/.lfg-active` (`/lfg` proof-of-concept mode), or `.claude/.post-review-edit` (`sidecar.sh stamp release` opened the review lock for an edit that is not a finding). No path checking beyond the trigger surface — it enforces "did you go through the gate?"
 
 It carries a second clause on the same trigger surface: the **post-review edit lock**, which refuses an implementation write while `.claude/.review-stamped` exists and `.claude/.fix-findings-active` does not. The first clause asks "was this work classified?"; the second asks "is this edit landing after a review, authored by the session the review went around?" Both are one script because both key off the same file-pattern decision.
 
@@ -45,7 +45,7 @@ Use the confirmed list (default or customized) to populate the `IMPL_PATTERNS` a
 
 **Path B — no hook installed, and `/init-pipeline` is running non-interactively** (auto-invoked by `/execute` Step 0 on a project whose hooks gate reported `hooks-absent`, with nobody present to answer, as in an AFK Ralph iteration; or auto-invoked by `/lfg` Step 4, whose invocation declares nobody present to answer even though a user is in the session, and which puts the run here rather than on Path A). Do not ask. Populate `IMPL_PATTERNS` with the default list from Path A's question and record that fact in the hook body by putting this exact line directly above the `IMPL_PATTERNS` array: `# Path B: IMPL_PATTERNS is the default list; no user was present at install.` Path C carries it over with the array, and Path D reads it to learn that § 5 was never offered here.
 
-**Path C — a hook is installed but does not read every path clause 1 tests, or lacks a `# gate:` sentinel** (`hooks-stale`: a project initialized before one of those paths or sentinels shipped — before the post-review edit lock, before `.claude/.lfg-active`, or before the project-scope clause). `/execute` Step 0 prints the terms it found missing on a `missing:` line on stderr, beside the verdict it prints on stdout; every one of them is a boundary this project's install predates, and this path's job is to bring the hook up to all of them at once rather than one boundary per run. The trigger-surface question was answered at that project's own install, so neither Path A's question nor Path B's default applies here — both belong to the fresh-install case, and reaching for either on this path is the one harm this path exists to prevent. Do not ask again, and do not silently re-default: carry the installed hook's `IMPL_PATTERNS` array — with the provenance comment above it — and its skip clauses over verbatim, because the project may have customized them at its own install time, and changing them changes the classification gate's behavior for work that has nothing to do with the lock. Replace everything from the installed hook's `# Check for classification markers` comment through its final `exit 0` with the marker-check clauses at the foot of the block below. On a pre-lock hook that is one clause replaced and one added, not two replaced, because such a hook carries the classification clause alone and the post-review clause is what the upgrade brings; on a hook that already has both, it is both replaced with current text. Either way the span is the same and the replacement is wholesale, so this path never has to know which boundary it is crossing — which is what lets one run fix a hook that is behind on several. Every `# gate: <name>` sentinel line in the block below sits inside that span, beside the clause it names, so the replacement installs the clause and its sentinel together and the next Step 0 run reports the hook current; `scripts/test-lfg-marker.sh` section 10 pins that placement.
+**Path C — a hook is installed but does not read every path clause 1 tests, or lacks a `# gate:` sentinel** (`hooks-stale`: a project initialized before one of those paths or sentinels shipped — before the post-review edit lock, before `.claude/.lfg-active`, before the project-scope clause, or before the skip marker's record). `/execute` Step 0 prints the terms it found missing on a `missing:` line on stderr, beside the verdict it prints on stdout; every one of them is a boundary this project's install predates, and this path's job is to bring the hook up to all of them at once rather than one boundary per run. The trigger-surface question was answered at that project's own install, so neither Path A's question nor Path B's default applies here — both belong to the fresh-install case, and reaching for either on this path is the one harm this path exists to prevent. Do not ask again, and do not silently re-default: carry the installed hook's `IMPL_PATTERNS` array — with the provenance comment above it — and its skip clauses over verbatim, because the project may have customized them at its own install time, and changing them changes the classification gate's behavior for work that has nothing to do with the lock. Replace everything from the installed hook's `# Check for classification markers` comment through its final `exit 0` with the marker-check clauses at the foot of the block below. On a pre-lock hook that is one clause replaced and one added, not two replaced, because such a hook carries the classification clause alone and the post-review clause is what the upgrade brings; on a hook that already has both, it is both replaced with current text. Either way the span is the same and the replacement is wholesale, so this path never has to know which boundary it is crossing — which is what lets one run fix a hook that is behind on several. Every `# gate: <name>` sentinel line in the block below sits inside that span, beside the clause it names, so the replacement installs the clause and its sentinel together and the next Step 0 run reports the hook current; `scripts/test-lfg-marker.sh` section 10 pins that placement.
 
 **Path D — a hook that reads every path clause 1 tests and carries every `# gate:` sentinel is installed, and a user ran `/init-pipeline` by hand.** This is the hook `/execute` Step 0's gate reports `hooks-lock-present` for, so that gate never auto-invokes this skill here. The verdict is named for the terms it found, not for currency: a hook can read every path and still carry an older marker-check body, from a change that added no new path. So do not assume the hook is current. Compare its span from `# Check for classification markers` through its final `exit 0` with the same span in the block below. If they match, leave the hook as it is. If they differ, show the difference and offer Path C's replacement of that span, with replace recommended; carry `IMPL_PATTERNS`, its comment, and the skip clauses over verbatim exactly as Path C does. Ask none of Path A's questions: the trigger surface was settled at this project's install.
 
@@ -96,6 +96,24 @@ if [ -n "$CLAUDE_PROJECT_DIR" ]; then
   while [ ! -d "$dir" ]; do rest="$(basename "$dir")/$rest"; dir=$(dirname "$dir"); done
   case "$(cd -P "$dir" && pwd -P)/$rest" in "${root%/}"/*) ;; *) exit 0 ;; esac
 fi
+# The skip marker is the one marker the gated session writes by hand, so it
+# counts only while its record holds: a reason= line, and a branch= line naming
+# the checked-out branch. One written under the trivial-task rule (kind=trivial)
+# also stops counting once HEAD moves past its head= line, at its one commit.
+# $skip_why says why a marker that is present does not count; clause 1 below
+# reads it, and the foot of the hook appends each write it lets through.
+# gate: skip-record
+skip="$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped"
+skip_why=""
+if [ -f "$skip" ]; then
+  if ! grep -q '^reason=.' "$skip"; then
+    skip_why="it records no reason="
+  elif ! grep -qxF "branch=$(git -C "$CLAUDE_PROJECT_DIR" branch --show-current 2>/dev/null)" "$skip"; then
+    skip_why="its branch= line is not the checked-out branch"
+  elif grep -qxF 'kind=trivial' "$skip" && ! grep -qxF "head=$(git -C "$CLAUDE_PROJECT_DIR" rev-parse -q --verify HEAD)" "$skip"; then
+    skip_why="it was written for one trivial commit, and HEAD has moved past its head= line"
+  fi
+fi
 # Stand down on a stamped branch, so the
 # post-review clause below is the one that decides there. /execute Step 6 removes
 # EVERY classification marker before it hands off to /pre-merge, so by the time
@@ -104,8 +122,9 @@ fi
 # write: the /fix-findings fixer is refused outright, and the authoring session is
 # refused by the wrong clause, under a message that names /tdd and never names the
 # route the lock was built to offer.
-if [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.review-stamped" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-active" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.lfg-active" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit" ]; then
-  echo '{"decision":"block","reason":"BLOCKED: classify work in /execute Step 3 before writing implementation files. Either invoke /tdd (backend/behavior-heavy), create .claude/.tdd-skipped (visual frontend), or invoke /lfg (proof-of-concept mode)."}' >&2
+if [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.review-stamped" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-active" ] && { [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped" ] || [ -n "$skip_why" ]; } && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.lfg-active" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit" ]; then
+  echo '{"decision":"block","reason":"BLOCKED: classify work in /execute Step 3 before writing implementation files, or ask the human how to classify it."}' >&2
+  [ -z "$skip_why" ] || echo "The skip marker is present but does not count: $skip_why." >&2
   exit 2
 fi
 # Post-review edit lock. /pre-merge Phase 4 touches .review-stamped beside the
@@ -118,6 +137,8 @@ if [ -f "$CLAUDE_PROJECT_DIR/.claude/.review-stamped" ] && [ ! -f "$CLAUDE_PROJE
   echo '{"decision":"block","reason":"BLOCKED: this branch has been reviewed and stamped. For a review finding, ask the human which findings to fix and run /fix-findings with exactly the numbers they name (never numbers you chose). For any other edit the human asked for (a copy change, a merge resolution, new scope), run: sidecar.sh stamp release <branch> --reason \"<why>\" (sidecar.sh is in the references directory of the /pre-merge skill), make the edit, then re-run /pre-merge so the change is reviewed and the branch is stamped again."}' >&2
   exit 2
 fi
+# Record each write the skip marker let through, for the reviewer.
+if [ -f "$skip" ] && [ -z "$skip_why" ]; then echo "wrote=$FILE_PATH" >> "$skip"; fi
 exit 0
 ```
 
