@@ -27,9 +27,11 @@ The list is deliberately not restated in this file. It was, and the copy was wro
 
 ### 2. TDD classification gate (Claude Code hook)
 
-Create `.claude/hooks/enforce-classification.sh` and make it executable. This blocks Write/Edit to implementation files unless the `/execute` Step 3 classification gate has been passed. The classification clause, like the post-review lock below, never sees a Bash write, so a reviewer checking classification reads the diff, not the hook's silence.
+Create `.claude/hooks/enforce-classification.sh` and make it executable. This blocks Write/Edit to implementation files unless the `/execute` Step 3 classification gate has been passed.
 
-The hook checks for any of `.claude/.tdd-active` (TDD invoked), `.claude/.tdd-skipped` (visual frontend or a trivial task, explicitly opted out; it counts only while the record it carries holds: a `reason=`, the checked-out branch, and for a trivial task its one commit), `.claude/.lfg-active` (`/lfg` proof-of-concept mode), or `.claude/.post-review-edit` (`sidecar.sh stamp release` opened the review lock for an edit that is not a finding). No path checking beyond the trigger surface — it enforces "did you go through the gate?"
+The hook checks for any of `.claude/.tdd-active` (TDD invoked), `.claude/.tdd-skipped` (visual frontend or a trivial task, explicitly opted out, counted only while its record holds, below), `.claude/.lfg-active` (`/lfg` proof-of-concept mode), or `.claude/.post-review-edit` (`sidecar.sh stamp release` opened the review lock for an edit that is not a finding). Beyond the trigger surface it checks only where the file is, inside the project and not ignored by git there (the two clauses at the head of the marker checks) — it enforces "did you go through the gate?"
+
+**The skip marker's record.** The skip marker is the one marker the gated session writes itself, so each writer (`/execute` Step 3, the trivial-task rule, `/lfg`'s tiny path, `/hackathon`'s rung loop) writes a record of `key=value` lines, and the hook reads three of its fields. `reason=` must hold more than whitespace. There must be exactly one `branch=` line, and it must name the checked-out branch. With `kind=trivial`, the one `head=` line must equal `HEAD`, so a trivial marker stops counting once its one commit lands; a marker without `kind=trivial` has no expiry of its own and counts until a skill removes it or the branch changes. Each value is read with trailing whitespace and CR cut, and a git error leaves the marker not counting. `at=` is informational, for the reviewer, and the hook never reads it. For each write the marker alone lets through, the hook appends `wrote=<path>`, and the skills that remove the marker print the record first, so it reaches the reviewer. The record makes the choice visible and short-lived; it does not check it, because the session still decides for itself that the work is visual or trivial.
 
 It carries a second clause on the same trigger surface: the **post-review edit lock**, which refuses an implementation write while `.claude/.review-stamped` exists and `.claude/.fix-findings-active` does not. The first clause asks "was this work classified?"; the second asks "is this edit landing after a review, authored by the session the review went around?" Both are one script because both key off the same file-pattern decision.
 
@@ -100,27 +102,38 @@ fi
 # either: it is never committed or reviewed, so classifying it protects nothing.
 # `git check-ignore -q` exits 0 only for an ignored path, and never for a
 # tracked one, so a file that will be committed stays gated; exit 1 (not
-# ignored) and 128 (an error, or no repository) fall through to the gate.
+# ignored) and 128 (an error, or no repository) fall through to the gate. It
+# holds only when the file's own enclosing repository, read from its nearest
+# existing directory ($dir above), is the project's: a worktree or clone nested
+# under an ignored folder has its own index, so a file there stays gated.
 # gate: ignored-paths
-if git -C "$CLAUDE_PROJECT_DIR" check-ignore -q -- "$FILE_PATH" 2>/dev/null; then
-  exit 0
+if [ -n "$CLAUDE_PROJECT_DIR" ] && git -C "$CLAUDE_PROJECT_DIR" check-ignore -q -- "$FILE_PATH" 2>/dev/null; then
+  if own=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) && [ -n "$own" ] \
+    && top=$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null) && [ -n "$top" ] \
+    && [ "$(cd -P "$own" && pwd -P)" = "$(cd -P "$top" && pwd -P)" ]; then
+    exit 0
+  fi
 fi
 # The skip marker is the one marker the gated session writes by hand, so it
-# counts only while its record holds: a reason= line, and a branch= line naming
-# the checked-out branch. One written under the trivial-task rule (kind=trivial)
-# also stops counting once HEAD moves past its head= line, at its one commit.
-# $skip_why says why a marker that is present does not count; clause 1 below
-# reads it, and the foot of the hook appends each write it lets through.
+# counts only while its record holds; § 2 of /init-pipeline names the fields
+# read here. Each value is read with trailing whitespace and CR cut. A git
+# error leaves it not counting. Clause 1 below reads $skip_counts, and the foot
+# of the hook appends each write the marker alone let through.
 # gate: skip-record
 skip="$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped"
-skip_why=""
+skip_counts=0
 if [ -f "$skip" ]; then
-  if ! grep -q '^reason=.' "$skip"; then
-    skip_why="it records no reason="
-  elif ! grep -qxF "branch=$(git -C "$CLAUDE_PROJECT_DIR" branch --show-current 2>/dev/null)" "$skip"; then
-    skip_why="its branch= line is not the checked-out branch"
-  elif grep -qxF 'kind=trivial' "$skip" && ! grep -qxF "head=$(git -C "$CLAUDE_PROJECT_DIR" rev-parse -q --verify HEAD)" "$skip"; then
-    skip_why="it was written for one trivial commit, and HEAD has moved past its head= line"
+  skip_field() { sed -n "s/^$1=//p" "$skip" | sed 's/[[:space:]]*$//'; }
+  if branch_now=$(git -C "$CLAUDE_PROJECT_DIR" branch --show-current 2>/dev/null) \
+    && [ -n "$(skip_field reason | tr -d '[:space:]')" ] \
+    && [ "$(grep -c '^branch=' "$skip")" -eq 1 ] \
+    && [ "$(skip_field branch)" = "$branch_now" ]; then
+    skip_counts=1
+    if skip_field kind | grep -qx trivial \
+      && { [ "$(grep -c '^head=' "$skip")" -ne 1 ] \
+        || [ "$(skip_field head)" != "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse -q --verify HEAD 2>/dev/null)" ]; }; then
+      skip_counts=0
+    fi
   fi
 fi
 # Stand down on a stamped branch, so the
@@ -131,9 +144,9 @@ fi
 # write: the /fix-findings fixer is refused outright, and the authoring session is
 # refused by the wrong clause, under a message that names /tdd and never names the
 # route the lock was built to offer.
-if [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.review-stamped" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-active" ] && { [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped" ] || [ -n "$skip_why" ]; } && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.lfg-active" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit" ]; then
+if [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.review-stamped" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-active" ] && { [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped" ] || [ "$skip_counts" -eq 0 ]; } && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.lfg-active" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit" ]; then
   echo '{"decision":"block","reason":"BLOCKED: classify work in /execute Step 3 before writing implementation files, or ask the human how to classify it."}' >&2
-  [ -z "$skip_why" ] || echo "The skip marker is present but does not count: $skip_why." >&2
+  [ ! -f "$skip" ] || echo "A skip marker is present but does not count. Classify the work again in /execute Step 3, or ask the human." >&2
   exit 2
 fi
 # Post-review edit lock. /pre-merge Phase 4 touches .review-stamped beside the
@@ -146,8 +159,9 @@ if [ -f "$CLAUDE_PROJECT_DIR/.claude/.review-stamped" ] && [ ! -f "$CLAUDE_PROJE
   echo '{"decision":"block","reason":"BLOCKED: this branch has been reviewed and stamped. For a review finding, ask the human which findings to fix and run /fix-findings with exactly the numbers they name (never numbers you chose). For any other edit the human asked for (a copy change, a merge resolution, new scope), run: sidecar.sh stamp release <branch> --reason \"<why>\" (sidecar.sh is in the references directory of the /pre-merge skill), make the edit, then re-run /pre-merge so the change is reviewed and the branch is stamped again."}' >&2
   exit 2
 fi
-# Record each write the skip marker let through, for the reviewer.
-if [ -f "$skip" ] && [ -z "$skip_why" ]; then echo "wrote=$FILE_PATH" >> "$skip"; fi
+# Record each write the skip marker alone let through, for the reviewer: not one
+# another marker opened the gate for, or one the post-review clause decided.
+if [ "$skip_counts" -eq 1 ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.review-stamped" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-active" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.lfg-active" ] && [ ! -f "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit" ]; then echo "wrote=$FILE_PATH" >> "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped"; fi
 exit 0
 ```
 
@@ -160,7 +174,7 @@ Those are not the only ways out, and the difference matters at install time: the
 is registered in § 3 below on `"matcher": "Write|Edit"`, so no `Bash` write is
 ever presented to it — `sed -i`, `tee`, a heredoc, `printf >`, or `rm
 .claude/.review-stamped` itself — and within Write/Edit it refuses only a path
-that resolves inside `$CLAUDE_PROJECT_DIR`, is not ignored by git, matches `IMPL_PATTERNS`, and survives the skip logic, which leaves
+that resolves inside `$CLAUDE_PROJECT_DIR`, is not ignored by git in the project's own repository (a file created under an ignored folder and later force-added was never classified), matches `IMPL_PATTERNS`, and survives the skip logic, which leaves
 `.claude/.fix-findings-active`, this hook script, and `.claude/settings.json`
 all writable while the lock is armed, and leaves the model free to invoke
 `/fix-findings` itself (it is model-invocable and its load-time marker opens the
@@ -584,6 +598,6 @@ Before considering setup complete, check — against the sections § 2's per-pat
 
 - **Expected input:** any project that will use `/execute`
 - **Produces:** complete enforcement infrastructure — Claude Code hooks, git guardrails, pre-commit hooks using detected or user-confirmed tools — and, on Path A or Path D, the project's sidecar with its `mode` and `solutions` target
-- **Auto-invoked by:** `/execute` Step 0 when `.claude/hooks/enforce-classification.sh` is missing, or when it exists but does not read every term in that gate's `GATE_TERMS` or carry every sentinel in its `GATE_SENTINELS` — a pre-lock, pre-marker, or pre-project-scope install, re-scaffolded per § 2
+- **Auto-invoked by:** `/execute` Step 0 when `.claude/hooks/enforce-classification.sh` is missing, or when it exists but does not read every term in that gate's `GATE_TERMS` or carry every sentinel in its `GATE_SENTINELS` — an install that predates a path or a sentinel the hook now carries, re-scaffolded per § 2 Path C
 - **Invokes:** `/git-guardrails-claude-code` (project scope), `/setup-pre-commit`
 - **Supports downstream:** `/research`, `/compound`, and `/excavate` (they read the sidecar § 8 creates; `/lfg` stops on a miss before its AFK phase), `/tdd` (marker creation), `/execute` (marker cleanup); reserves `.claude/.ralph-checked` for `/setup-ralph-loop`, which creates the marker itself (auto-invoked by `/execute` for multi-slice work, or run manually); reserves `.claude/.review-stamped` and `.claude/.fix-findings-active` for the post-review edit lock, written by `/pre-merge` Phase 4 and `/fix-findings` respectively

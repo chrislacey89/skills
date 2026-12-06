@@ -377,6 +377,9 @@ scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 proj="$scratch/project"
 mkdir -p "$proj/.claude"
+# A repository, because the skip marker's record names a branch and the hook
+# does not count it where git cannot say which branch is checked out.
+git -c init.defaultBranch=main init -q "$proj" || fatal "could not git init the scratch project"
 
 hook_file="$scratch/enforce-classification.sh"
 printf '%s' "$hook_body" > "$hook_file"
@@ -1961,6 +1964,58 @@ sk_hook "src/a.ts"
 assert_eq 2 "$hook_status" "a marker whose branch= is not the checked-out branch does not open the gate"
 sk_git switch -q main
 
+# The record is parsed strictly: each value is read with trailing whitespace and
+# CR cut, reason= must hold more than whitespace, and there is exactly one
+# branch= line. A marker that does not count is refused with one generic reason
+# that names no field, so the refusal is not a repair guide for the record.
+sk_edit() {  # $1 = awk program applied to a fresh /execute Step 3 marker
+    sk_write "$skip_write"
+    awk "$1" "$sk/$skip_rel" > "$scratch/sk-edit" && cp "$scratch/sk-edit" "$sk/$skip_rel"
+}
+sk_edit '/^reason=/ { print "reason= "; next } { print }'
+sk_hook "src/a.ts"
+assert_eq 2 "$hook_status" "a skip marker whose reason= is only whitespace does not open the gate"
+case "$hook_err" in
+    *"reason="*|*"branch="*|*"head="*|*"kind="*) assert_eq "no field named" "$hook_err" "…and the refusal names no field of the record" ;;
+    *"/execute Step 3"*"ask the human"*) assert_eq generic generic "…and the refusal names no field of the record, only /execute Step 3 or the human" ;;
+    *) assert_eq "/execute Step 3 … ask the human" "$hook_err" "…and the refusal names no field of the record, only /execute Step 3 or the human" ;;
+esac
+sk_edit '/^branch=/ { print "branch=elsewhere" } { print }'
+assert_eq 2 "$(grep -c '^branch=' "$sk/$skip_rel" || true)" "(fixture) the marker carries two branch= lines"
+sk_hook "src/a.ts"
+assert_eq 2 "$hook_status" "a marker with two branch= lines does not open the gate, though one names the checked-out branch"
+# shellcheck disable=SC2016  # $0 is awk's, not the shell's
+sk_edit '{ printf "%s\r\n", $0 }'
+sk_hook "src/a.ts"
+assert_eq 0 "$hook_status" "a marker saved with CRLF line ends still counts: the CR is cut from each value"
+trivial_spaced="$(fill_reason "$(any_bash_block docs/trivial-task-rule.md 'kind=trivial' || true)")"
+sk_write "${trivial_spaced//kind=trivial/kind=trivial }"
+assert_eq 1 "$(grep -c '^kind=trivial $' "$sk/$skip_rel" || true)" "(fixture) the trivial marker's kind= carries a trailing space"
+sk_commit trailing
+sk_hook "src/a.ts"
+assert_eq 2 "$hook_status" "kind=trivial with a trailing space still expires once HEAD moves past its head= line"
+
+# Where git cannot name the checked-out branch, the marker does not count.
+nogit="$scratch/skip-nogit"
+mkdir -p "$nogit/.claude"
+printf 'reason=suite fixture\nbranch=\n' > "$nogit/$skip_rel"
+nogit_status=0
+printf '{"tool_input":{"file_path":"%s"}}' "src/a.ts" | CLAUDE_PROJECT_DIR="$nogit" bash "$hook_file" >/dev/null 2>&1 || nogit_status=$?
+assert_eq 2 "$nogit_status" "outside a repository a skip marker with an empty branch= does not open the gate"
+
+# wrote= lists the writes the skip marker let through, so it is appended only
+# when the skip marker is what opened the gate. Beside .tdd-active, a write was
+# built test-first and is not the skip marker's to record.
+sk_write "$skip_write"
+for other in "${markers[@]}"; do
+    [ "$other" != "$skip_rel" ] || continue
+    touch "$sk/$other"
+    sk_hook "src/other.ts"
+    assert_eq "0|0" "$hook_status|$(grep -c '^wrote=' "$sk/$skip_rel" || true)" \
+        "beside $other, the write passes and the skip marker records no wrote= line"
+    rm -f "$sk/$other"
+done
+
 trivial_block="$(any_bash_block docs/trivial-task-rule.md 'kind=trivial' || true)"
 [ -n "$trivial_block" ] || fatal "no trivial-task writer (a block writing kind=trivial) found in docs/trivial-task-rule.md"
 sk_write "$(fill_reason "$trivial_block")"
@@ -2025,6 +2080,25 @@ assert_eq 0 "$hook_status" "on a stamped branch, the lock does not gate an ignor
 ig_hook "$ig/src/app.py"
 assert_eq 2 "$hook_status" "…while it still refuses a file git does not ignore"
 rm -f "$ig/$stamp_rel"
+
+# The project's ignore list says nothing about a file inside a NESTED
+# repository: a worktree or a clone that sits under an ignored folder has its
+# own index, and what lands there is committed and reviewed there. The
+# exemption applies only when the file's own enclosing repository is the
+# project's, so both clauses still gate a file inside either.
+ig_git worktree add -q -b nested-wt "$ig/.claude/worktrees/x"
+mkdir -p "$ig/.context/clone/src"
+git -c init.defaultBranch=main init -q "$ig/.context/clone"
+for nested in "$ig/.claude/worktrees/x/src/app.py" "$ig/.context/clone/src/app.py"; do
+    ig_hook "$nested"
+    assert_eq 2 "$hook_status" "a file in a nested repository under an ignored folder is still refused: ${nested#"$ig"/}"
+    touch "$ig/$stamp_rel"
+    ig_hook "$nested"
+    assert_eq 2 "$hook_status" "…and on a stamped branch the lock still refuses it"
+    rm -f "$ig/$stamp_rel"
+done
+ig_hook "$ig/.context/tool.py"
+assert_eq 0 "$hook_status" "…while a file of the project's own under that folder is still exempt"
 
 printf '\n---\n%d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]] || exit 1
