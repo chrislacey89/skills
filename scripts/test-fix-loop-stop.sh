@@ -47,6 +47,9 @@
 #      round-count block sets, as round <that + 1>, and its template carries no
 #      finding number (#190); /fix-findings hands that variable to every
 #      re-run, not only under the unattended rounds (#347, #803).
+#   8. /fix-findings § Handoff's menu paragraphs name --rounds in exactly one
+#      sentence, about the Fix another finding option, saying it adds no
+#      option and recommends nothing (#832: the flag is the human's to type).
 #   Each detector in 4 to 7 whose healthy result is zero hits is first run on
 #   a planted hit (it must fire) and a near miss (it must not), on text built
 #   here, before its zero on the real files is trusted
@@ -348,6 +351,16 @@ case "${hand# }" in
     'Hand it the `ROUNDS`'*'on every run'*) ok "/fix-findings hands ROUNDS to the re-run on every run, not only under the unattended rounds" ;;
     *) bad "/fix-findings hands ROUNDS to the re-run on every run, not only under the unattended rounds" "got: $hand" ;;
 esac
+
+# -----------------------------------------------------------------------------
+section "/fix-findings' own menu names $FLAG in one clause, as no option"
+
+# Every sentence of /fix-findings § Handoff's menu paragraphs that names the flag.
+ff_flag="$(awk '{ n = split($0, p, /\. /); for (k = 1; k <= n; k++) if (index(p[k], "--rounds")) print p[k] }' <<<"$ff_menu")"
+need "$ff_flag" "a sentence naming $FLAG in /fix-findings § Handoff's menu paragraphs"
+assert_eq 1 "$(printf '%s\n' "$ff_flag" | grep -c . || true)" "one sentence of /fix-findings' menu names $FLAG"
+assert_eq 1 "$(grep -cF '**Fix another finding**' <<<"$ff_flag" || true)" "that sentence is about the Fix another finding option"
+assert_eq 1 "$(grep -cF 'adds no option and recommends nothing' <<<"$ff_flag" || true)" "that sentence says naming it adds no option and recommends nothing"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

@@ -1320,7 +1320,7 @@ is recorded and where the mode ends.
 (recommended — review the fixes and re-stamp)**, **Fix another finding —
 `/fix-findings <numbers>`**, **Stop here — leave the fixes unreviewed on the
 branch**; Stop here's description says this round's outcome lines are recorded
-only by a `/pre-merge` run in this session that is handed them. **At two or more**, this branch has already been through a fix round
+only by a `/pre-merge` run in this session that is handed them. **Fix another finding**'s description may say, in one clause, that typing `--rounds` after the numbers starts § Unattended rounds; naming it adds no option and recommends nothing. **At two or more**, this branch has already been through a fix round
 and a re-review, and across three repos the third round found a new
 contradiction more often than it closed one (chrislacey89/skills#347 — chrislacey89/skills#345 counted its own
 rounds to five before deleting the rule it was patching). Lead with **→ Hand
