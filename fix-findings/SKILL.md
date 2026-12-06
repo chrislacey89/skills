@@ -1021,10 +1021,11 @@ merge. The asymmetry is deliberate and is the fail-safe direction: a leaked
 `.review-stamped` is a closed lock that announces itself the moment someone tries
 to edit.
 
-Then clear the classification markers. A fixer that loaded `/tdd` left one, and the branch goes back to `/pre-merge`, whose stamp lands on a branch that carries none:
+Then clear the classification markers. A fixer that loaded `/tdd` left one, and the branch goes back to `/pre-merge`, whose stamp lands on a branch that carries none. A `stamp release` record is moved aside as `/execute` Step 6 moves it ([Releasing the lock](references/state-backend.md#releasing-the-lock)):
 
 ```bash
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
+[ ! -f "$PROJECT_DIR/.claude/.post-review-edit" ] || mv -f "$PROJECT_DIR/.claude/.post-review-edit" "$PROJECT_DIR/.claude/.release-pending"
 rm -f "$PROJECT_DIR/.claude/.tdd-active" "$PROJECT_DIR/.claude/.tdd-skipped" "$PROJECT_DIR/.claude/.lfg-active" "$PROJECT_DIR/.claude/.post-review-edit"
 ```
 

@@ -1549,6 +1549,25 @@ fill_block() {
     printf '%s' "${b//<pr-number>/1}"
 }
 
+# Every other site that clears the classification markers, and /execute Step 0's
+# release check. A site that deletes .post-review-edit deletes the only record of
+# a release on the github backend, so each must move it aside to the name Step 6
+# moves it to, read here from Step 6's own mv rather than typed.
+# shellcheck disable=SC2016  # `$CLAUDE_PROJECT_DIR` is the literal text being searched for, not an expansion
+pending_rel="$(sed -n 's|.*mv -f "[^"]*" "\$CLAUDE_PROJECT_DIR/\([^"]*\)".*|\1|p' <<<"$tdd_marker_remove")"
+[ -n "$pending_rel" ] || fatal "no mv of the release record found in /execute Step 6's marker removal"
+ff_marker_remove="$(fenced_bash_block fix-findings/SKILL.md 'rm -f.*tdd-active' || true)"
+[ -n "$ff_marker_remove" ] || fatal "no classification-marker removal found in fix-findings/SKILL.md"
+# /hackathon's block sits inside a numbered step, indented three spaces.
+hk_marker_remove="$(awk '
+    /^   ```bash$/          { buf = ""; on = 1; next }
+    on && /^   ```$/        { if (buf ~ /rm -f.*tdd-active/) { printf "%s", buf; exit } on = 0; next }
+    on                      { buf = buf substr($0, 4) "\n" }
+' hackathon/SKILL.md)"
+[ -n "$hk_marker_remove" ] || fatal "no classification-marker removal found in hackathon/SKILL.md"
+step0_release="$(fenced_bash_block execute/SKILL.md 'release in progress' || true)"
+[ -n "$step0_release" ] || fatal "no release-record block found in execute/SKILL.md Step 0"
+
 release_bin="$scratch/release-bin"
 mkdir -p "$release_bin"
 # A gh that serves one PR body out of a file, and takes an edit of it.
@@ -1569,7 +1588,7 @@ STUB
 chmod +x "$release_bin/gh"
 
 release_round_trip() {  # $1 = shell, $2 = backend
-    local sh="$1" backend="$2" at="[$1, $2]" r root body stamped rel_out before rc released_rel edited m left
+    local sh="$1" backend="$2" at="[$1, $2]" r root body stamped rel_out before rc released_rel edited m left out
     r="$scratch/release-$sh-$backend"
     root="$r.sidecars"
     body="$r.body"
@@ -1597,6 +1616,17 @@ release_round_trip() {  # $1 = shell, $2 = backend
             printf '## Summary\n\nbody\n\n<!-- reviewed-at: %s -->\n' "$1" > "$body"
         fi
         r_run "$sh" -c "$(fill_block "$(fill_reviewed "$blk" "$1")")" >/dev/null 2>&1
+    }
+    # r_moved_aside <label> <block> — the block, run with a release record on
+    # disk, leaves it whole at Step 6's name, where stamp released still reads it.
+    r_moved_aside() {
+        r_run "$sh" -c "$2" >/dev/null 2>&1 || assert_eq 0 1 "$at $1 runs"
+        assert_eq "gone|same" "$([ -e "$r/$released_rel" ] && echo left || echo gone)|$(cmp -s "$r.record" "$r/$pending_rel" && echo same || echo lost)" \
+            "$at $1 moves the release record to $pending_rel"
+        assert_eq "$stamped" "$(r_run bash "$sidecar_sh" stamp released feature 2>/dev/null || true)" \
+            "$at after $1, stamp released still prints the released head"
+        rm -f "$r/$pending_rel"
+        cp "$r.record" "$r/$released_rel"
     }
     r_hook() {
         local home="$proj"
@@ -1694,6 +1724,19 @@ release_round_trip() {  # $1 = shell, $2 = backend
     printf 'export const x = 2\n' > "$r/src/service.ts"
     r_git commit -q --no-verify -am "the requested edit"
     edited="$(r_git rev-parse HEAD)"
+    # The record lasts until the re-stamp on every path, not only Step 6's.
+    cp "$r/$released_rel" "$r.record"
+    r_moved_aside "/fix-findings' report step" "$ff_marker_remove"
+    r_moved_aside "/hackathon's rung cleanup" "$hk_marker_remove"
+    out="$(r_run "$sh" -c "$step0_release" 2>&1)"
+    assert_eq "yes|1" "$([ -f "$r/$released_rel" ] && echo yes)|$(grep -c 'release in progress' <<<"$out" || true)" \
+        "$at /execute Step 0 leaves a release record that names the checked-out branch"
+    r_git switch -q -c elsewhere
+    out="$(r_run "$sh" -c "$step0_release" 2>&1)"
+    assert_eq "no|1" "$([ -f "$r/$released_rel" ] && echo yes || echo no)|$(grep -c 'feature' <<<"$out" || true)" \
+        "$at /execute Step 0 on another branch clears it, and says which branch it named"
+    r_git switch -q feature
+    cp "$r.record" "$r/$released_rel"
     # /execute Step 6 runs after the edit's commit and before the re-review. It
     # clears the classification markers, and the release is one of them, but
     # on the github backend that file is the release's only record: its reason
