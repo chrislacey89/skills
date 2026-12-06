@@ -15,8 +15,9 @@ why a rule stated at two operative sites drifts.
 If any of these is false, go through the normal classification gate. When in doubt, use the gate — the cost of one extra `/tdd` invocation is lower than the cost of an unverified behavior change slipping through as "trivial."
 
 ```bash
+ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
 REASON="<one line: why this change is trivial>"
-mkdir -p "$CLAUDE_PROJECT_DIR/.claude" && printf 'reason=%s\nkind=trivial\nat=%s\nbranch=%s\nhead=%s\n' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git -C "$CLAUDE_PROJECT_DIR" branch --show-current)" "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse -q --verify HEAD)" > "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped"
+mkdir -p "$ROOT/.claude" && printf 'reason=%s\nkind=trivial\nat=%s\nbranch=%s\nhead=%s\n' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git -C "$ROOT" branch --show-current)" "$(git -C "$ROOT" rev-parse -q --verify HEAD)" > "$ROOT/.claude/.tdd-skipped"
 ```
 
 `kind=trivial` makes the marker expire: the classification hook stops counting it once `HEAD` is no longer its `head=` line, so it covers the one commit and no more.

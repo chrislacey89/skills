@@ -512,10 +512,13 @@ nothing in this phase moves the freeze or the submit-by time.
    step 2 to fix it, and repeat this step. Do not tick the rung yet (step 6
    does). Once every run is green, remove the rung's classification marker, as
    `/execute` Step 6 does, so the next rung classifies afresh and the gate
-   stays closed between rungs:
+   stays closed between rungs. The block prints the skip marker's record
+   first: put its `reason=` and each `wrote=` path in the rung's
+   `DECISIONS.md` entry (step 5):
 
    ```bash
    ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
+   [ ! -f "$ROOT/.claude/.tdd-skipped" ] || cat "$ROOT/.claude/.tdd-skipped"
    rm -f "$ROOT/.claude/.tdd-active" "$ROOT/.claude/.tdd-skipped" "$ROOT/.claude/.lfg-active" "$ROOT/.claude/.post-review-edit"
    ```
 4. Deploy the green commit to the deploy target, or confirm CI's deploy

@@ -2037,6 +2037,41 @@ for writer in "lfg/SKILL.md|tdd-skipped" "hackathon/SKILL.md|tdd-skipped"; do
     assert_eq 0 "$hook_status" "$wfile's writer: the marker opens the gate"
 done
 
+# Every writer falls back to the git toplevel when $CLAUDE_PROJECT_DIR is unset,
+# as every other block in the pack does, so the marker lands where the hook
+# looks. Run from a subdirectory, where a bare relative path would land wrong.
+mkdir -p "$sk/src/deep"
+for writer in "execute/SKILL.md|reason=%s" "docs/trivial-task-rule.md|kind=trivial" \
+              "lfg/SKILL.md|reason=%s.*tdd-skipped" "hackathon/SKILL.md|reason=%s.*tdd-skipped"; do
+    wfile="${writer%%|*}"
+    wblock="$(any_bash_block "$wfile" "${writer#*|}" || true)"
+    rm -f "$sk/$skip_rel"
+    ( cd "$sk/src/deep" && env -u CLAUDE_PROJECT_DIR bash -c "$(fill_reason "$wblock")" ) >/dev/null 2>&1 || true
+    sk_hook "src/a.ts"
+    assert_eq 0 "$hook_status" "$wfile's writer, with \$CLAUDE_PROJECT_DIR unset: the marker lands at the project root and opens the gate"
+done
+
+# The record reaches the reviewer: each block that removes the skip marker
+# prints it first, with $CLAUDE_PROJECT_DIR set or unset.
+for remover in "execute/SKILL.md|rm -f.*tdd-active" "lfg/SKILL.md|rm -f.*tdd-skipped" "hackathon/SKILL.md|rm -f.*tdd-skipped"; do
+    rfile="${remover%%|*}"
+    rblock="$(any_bash_block "$rfile" "${remover#*|}" || true)"
+    if [ -z "$rblock" ]; then
+        assert_eq "one removal block" "none" "$rfile has one block that removes the skip marker"
+        continue
+    fi
+    for how in set unset; do
+        sk_write "$skip_write"
+        if [ "$how" = set ]; then
+            out="$( cd "$sk/src/deep" && CLAUDE_PROJECT_DIR="$sk" bash -c "$rblock" 2>/dev/null )" || true
+        else
+            out="$( cd "$sk/src/deep" && env -u CLAUDE_PROJECT_DIR bash -c "$rblock" 2>/dev/null )" || true
+        fi
+        assert_eq "printed|gone" "$(grep -qxF 'reason=suite fixture' <<<"$out" && echo printed)|$([ -e "$sk/$skip_rel" ] || echo gone)" \
+            "$rfile's removal, \$CLAUDE_PROJECT_DIR $how: prints the record, then removes the marker"
+    done
+done
+
 # -----------------------------------------------------------------------------
 
 section "15. a file git ignores is not gated, and a tracked one under it still is"

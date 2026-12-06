@@ -192,14 +192,17 @@ nothing to a sidecar and skips this check.
 
 1. Create the skip marker, exactly as the trivial rule directs, with `REASON` filled in:
    ```bash
+   ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
    REASON="<one line: why this fix is trivial>"
-   mkdir -p "$CLAUDE_PROJECT_DIR/.claude" && printf 'reason=%s\nkind=trivial\nat=%s\nbranch=%s\nhead=%s\n' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git -C "$CLAUDE_PROJECT_DIR" branch --show-current)" "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse -q --verify HEAD)" > "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped"
+   mkdir -p "$ROOT/.claude" && printf 'reason=%s\nkind=trivial\nat=%s\nbranch=%s\nhead=%s\n' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git -C "$ROOT" branch --show-current)" "$(git -C "$ROOT" rev-parse -q --verify HEAD)" > "$ROOT/.claude/.tdd-skipped"
    ```
 2. Make the fix.
 3. Run it. Execute whatever proves the fix: the command, the page, or the existing test. A fix you only read counts as unverified.
-4. Remove the skip marker, then commit:
+4. Remove the skip marker, then commit. The block prints the marker's record first: put its `reason=` and each `wrote=` path in the recap's **Decisions taken without you**.
    ```bash
-   rm -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped"
+   ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
+   [ ! -f "$ROOT/.claude/.tdd-skipped" ] || cat "$ROOT/.claude/.tdd-skipped"
+   rm -f "$ROOT/.claude/.tdd-skipped"
    ```
 5. Run the feature path's Close step from item 3, **Open the PR**. The tiny path creates no PRD-lite issue and no tracer test, so its recap omits those lines, and Close step 6 posts no PRD-lite comment.
 

@@ -659,8 +659,9 @@ Before implementing, check the project's stack and load relevant best practices.
 - [ ] **Visual/layout/styling/copy frontend** → write the skip marker with the block below, with `REASON` filled in
 
 ```bash
+ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
 REASON="<one line: why this work is visual, layout, styling, or copy only>"
-mkdir -p "$CLAUDE_PROJECT_DIR/.claude" && printf 'reason=%s\nat=%s\nbranch=%s\nhead=%s\n' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git -C "$CLAUDE_PROJECT_DIR" branch --show-current)" "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse -q --verify HEAD)" > "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped"
+mkdir -p "$ROOT/.claude" && printf 'reason=%s\nat=%s\nbranch=%s\nhead=%s\n' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git -C "$ROOT" branch --show-current)" "$(git -C "$ROOT" rev-parse -q --verify HEAD)" > "$ROOT/.claude/.tdd-skipped"
 ```
 
 A PreToolUse hook blocks all `.ts` file writes unless one of these markers exists. Do not write implementation code until you have classified the work. The hook counts the skip marker only while it records a reason and names the checked-out branch, and it appends each write the marker lets through as a `wrote=` line, which Step 6 hands to the reviewer.
@@ -997,8 +998,9 @@ All commits should already be done by this point. This step handles post-impleme
 Remove the classification markers. The block prints the skip marker's record first: put its `reason=` and every `wrote=` path in the Review Notes below, under **Verification skipped, and why**.
 
 ```bash
-[ ! -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped" ] || cat "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped"
-rm -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-active" "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped" "$CLAUDE_PROJECT_DIR/.claude/.lfg-active" "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit"
+ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
+[ ! -f "$ROOT/.claude/.tdd-skipped" ] || cat "$ROOT/.claude/.tdd-skipped"
+rm -f "$ROOT/.claude/.tdd-active" "$ROOT/.claude/.tdd-skipped" "$ROOT/.claude/.lfg-active" "$ROOT/.claude/.post-review-edit"
 ```
 
 Remove Step 0's session marker when it is this session's. One another session wrote is left: that session took the slice over.
