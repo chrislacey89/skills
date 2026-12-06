@@ -343,6 +343,19 @@ assert_eq 1 "$(no_finding_number '`round <N>; finding 3 was raised on round <N>`
 assert_eq 0 "$(no_finding_number '`round <ROUNDS + 1>; <X> of <Y>`')" "self-test: the finding-number detector is silent on numbers inside placeholders"
 assert_eq 0 "$(no_finding_number "$template")" "the record template carries no finding number"
 assert_eq 1 "$(grep -cE "round <$block_var \\+ 1>" <<<"$template" || true)" "the record states the next round as $block_var + 1"
+# The record appears at the threshold /fix-findings' own menu leads with handing
+# off (#347), read from both files rather than restated here.
+ff_at="$(grep -oE '\*\*At [a-z]+ or more\*\*' <<<"$ff_menu" | head -1 | sed -E 's/^\*\*At ([a-z]+) or more\*\*$/\1/' || true)"
+need "$ff_at" "the threshold in /fix-findings' menu (**At <n> or more**)"
+pm_at="$(grep -oE "handed this run a \`$block_var\` of [a-z]+ or more" <<<"$pm_menu" | sed -E 's/.* of ([a-z]+) or more$/\1/' || true)"
+need "$pm_at" "the threshold before the record clause in /pre-merge's menu"
+assert_eq "$ff_at" "$pm_at" "the record is added at the threshold /fix-findings' menu leads with hand-off ($ff_at or more)"
+# A re-review that raised no findings has its own wording, not "0 of 0".
+# shellcheck disable=SC2016
+zero="$(awk '{ i = index($0, "**Fix one anyway ("); if (!i) exit; s = substr($0, i); n = split(s, p, /\. /); for (k = 1; k <= n; k++) if (index(p[k], "raised no findings")) { print p[k]; exit } }' <<<"$pm_menu")"
+need "$zero" "the record's wording for a re-review that raised no findings"
+# shellcheck disable=SC2016
+assert_eq 1 "$(grep -cE "\`round <$block_var \\+ 1>; this re-review raised no findings\`" <<<"$zero" || true)" "a re-review with no findings reads round <$block_var + 1>; this re-review raised no findings"
 # /fix-findings hands ROUNDS to every re-run, not only under the unattended rounds.
 ff_comes="$(awk '/^## Handoff/ { h = 1 } h && /^- \*\*Comes next by default:\*\*/ { on = 1 } on && /^$/ { exit } on { print }' "$FF" | tr '\n' ' ' | tr -s ' ')"
 need "$ff_comes" "/fix-findings § Handoff's Comes next by default bullet"
