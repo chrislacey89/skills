@@ -896,6 +896,112 @@ check "a guest sidecar (the sidecar stamp backend): the declared base_ref, as to
 check "…and gh is never asked" 0 "$(calls)"
 check "base-ref's PR read commits nothing in the project" "" "$(git -C "$PRB/clone" status --porcelain)"
 
+section "base-ref: a stacked slice's recorded base comes before the declared one"
+# /execute Step 0 records the sibling branch a slice was branched from as its
+# work item's base. Without it, a stacked branch whose PR base gh cannot read
+# (any repo on the sidecar stamp backend) is measured from the repo's base,
+# and the review range takes in every commit of the parent branch.
+SB="$tmp/sb"; mkdir -p "$SB"
+SB_ROOT="$SB/sidecars"
+# sbrun <args...> — sidecar.sh in the clone under SB_ROOT; stdout in $out, stderr in $err, exit in $rc
+sbrun() {
+    out="$(cd "$SB/clone" && SKILL_KIT_SIDECAR_ROOT="$SB_ROOT" bash "$SC" "$@" 2>"$SB/err")"; rc=$?
+    err="$(cat "$SB/err")"
+}
+mkrepo "$SB/up"
+git -C "$SB/up" branch develop
+git -C "$SB/up" branch feat-a
+git clone -q "$SB/up" "$SB/clone"
+git -C "$SB/clone" remote set-head origin develop >/dev/null
+git -C "$SB/clone" checkout -q -b feat-b origin/feat-a
+sbrun init --name sb --mode guest --write sidecar --in-tree-path none --no-migrate-archive
+check "init a guest sidecar (fixture sanity)" 0 "$rc"
+sbrun config set base_ref develop
+printf 'a slice\n' > "$SB/body"
+sbrun work create --kind slice --body-file "$SB/body"; SB1="$out"
+sbrun work create --kind slice --body-file "$SB/body"; SB2="$out"
+sbrun work set "$SB1" branch feat-b
+sbrun work set "$SB2" branch feat-b
+sbrun base-ref
+check "no item on the branch records a base: the declared base_ref" "0 origin/develop" "$rc $out"
+check "…with nothing on stderr" "" "$err"
+sbrun work set "$SB1" base feat-a
+check "work set base takes a branch that resolves" 0 "$rc"
+sbrun work view "$SB1" --json
+check "…and work view shows it" feat-a "$(printf '%s' "$out" | jq -r .base)"
+sbrun base-ref
+check "a recorded base comes before the declared base_ref" "0 origin/feat-a" "$rc $out"
+check "…with nothing on stderr" "" "$err"
+sbrun base-ref --name
+check "a recorded base, --name: the bare branch" "0 feat-a" "$rc $out"
+sbrun base-ref --no-pr
+check "--no-pr skips the recorded base: the repo's base" "0 origin/develop" "$rc $out"
+sbrun profile
+contains "profile names the source on its Base ref line" "Base ref: origin/feat-a (work item $SB1)" "$out"
+sbrun trace "$SB1"
+contains "trace prints the recorded base" "  base  feat-a" "$out"
+sbrun work set "$SB2" base nosuch
+check "work set base refuses a branch that resolves to no ref" 1 "$rc"
+sbrun work set "$SB2" base 'bad..name'
+check "work set base refuses an invalid branch name" 1 "$rc"
+sbrun work set "$SB2" base develop
+sbrun base-ref
+check "two items on the branch that disagree: refused, no ref printed" "1 " "$rc $out"
+contains "…naming the first item and its base" "$SB1 (feat-a)" "$err"
+contains "…and the second" "$SB2 (develop)" "$err"
+sbrun work set "$SB2" state closed
+sbrun base-ref
+check "a closed item's base is not read (a branch name is reused after a merge)" "0 origin/feat-a" "$rc $out"
+sbrun work set "$SB2" state open
+sbrun work set "$SB2" base feat-a
+sbrun base-ref
+check "two items that agree: their base" "0 origin/feat-a" "$rc $out"
+sbrun work set "$SB1" base feat-b
+check "work set base refuses the item's own branch (the range would be empty)" 1 "$rc"
+contains "…saying why" "own branch, so its review range would be empty" "$err"
+sbrun work create --kind prd --body-file "$SB/body"; SBP="$out"
+sbrun work set "$SBP" base feat-a
+check "work set base refuses a PRD" 1 "$rc"
+contains "…saying why" "slices" "$err"
+# One item the store cannot parse does not stop every caller of base-ref.
+printf 'not a work item\n' > "$SB_ROOT/sb/work/W-900.md"
+sbrun base-ref
+check "an unreadable item is skipped by the base read" "0 origin/feat-a" "$rc $out"
+check "…with nothing on stderr" "" "$err"
+rm -f "$SB_ROOT/sb/work/W-900.md"
+# The parent slice built on feat-a squash-merged and its item closed, while
+# feat-a still resolves (no prune, no auto-delete): the recorded base is spent.
+sbrun work create --kind slice --body-file "$SB/body"; SBA="$out"
+sbrun work set "$SBA" branch feat-a
+sbrun work close "$SBA"
+sbrun base-ref
+check "a base whose every item is closed falls through to the declared base_ref" "0 origin/develop" "$rc $out"
+check "…silently" "" "$err"
+sbrun profile
+contains "…and profile names the source it used" "Base ref: origin/develop (the declared base_ref)" "$out"
+sbrun work create --kind slice --body-file "$SB/body"; SBA2="$out"
+sbrun work set "$SBA2" branch feat-a
+sbrun base-ref
+check "a base with one closed and one open item on it is still live" "0 origin/feat-a" "$rc $out"
+sbrun work close "$SBA2"
+sbrun work set "$SB1" base ""
+check "work set base \"\" exits 0" 0 "$rc"
+sbrun work view "$SB1" --json
+check "…and deletes the field" absent "$(printf '%s' "$out" | jq -r '.base // "absent"')"
+check "…leaving no base line in the file" 0 "$(grep -c '^base:' "$SB_ROOT/sb/work/$SB1.md")"
+sbrun work set "$SB2" base ""
+sbrun work set "$SB1" base feat-a
+sbrun work set "$SB2" base feat-a
+sbrun work set "$SBA" state open
+git -C "$SB/up" branch -q -d feat-a
+git -C "$SB/clone" fetch -q --prune origin
+sbrun base-ref
+check "a recorded base that no longer resolves falls through to the declared base_ref" "0 origin/develop" "$rc $out"
+contains "…with a notice naming the branch and the items" "the base feat-a recorded on $SB1, $SB2 no longer resolves" "$err"
+sbrun profile
+contains "…and profile names the declared base_ref as the source" "Base ref: origin/develop (the declared base_ref)" "$out"
+check "base-ref's work read commits nothing in the project" "" "$(git -C "$SB/clone" status --porcelain)"
+
 # fenced_with <file> <marker> — the first fenced block containing <marker>, dedented.
 fenced_with() {
     awk -v m="$2" '
@@ -968,7 +1074,7 @@ ALL_UNASKED="Not declared (ask before running anything not listed): typecheck, t
 
 prun "$PF/clone" profile
 check "a miss prints the all-unasked block, with base-ref's fallback" \
-    "0 $PFH"$'\n'"Base ref: origin/develop"$'\n'"$ALL_UNASKED" "$rc $out"
+    "0 $PFH"$'\n'"Base ref: origin/develop (the default)"$'\n'"$ALL_UNASKED" "$rc $out"
 prun "$PF/clone" profile extra
 check "profile takes no arguments" 2 "$rc"
 
@@ -979,7 +1085,7 @@ check "a new init writes schema 2" 2 "$(jq -r .schema "$PSJ")"
 check "a new init writes no verify stub" false "$(jq 'has("verify")' "$PSJ")"
 prun "$PF/clone" profile
 check "a schema-2 sidecar with no verify key renders every key unasked" \
-    "0 $PFH"$'\n'"Base ref: origin/develop"$'\n'"$ALL_UNASKED" "$rc $out"
+    "0 $PFH"$'\n'"Base ref: origin/develop (the default)"$'\n'"$ALL_UNASKED" "$rc $out"
 
 # The four schema-1 sidecars in the wild carry init's old stub; "" there was never an answer.
 pset() { jq "$@" "$PSJ" > "$PF/sj" && mv "$PF/sj" "$PSJ"; }
@@ -987,7 +1093,7 @@ pset '.schema = 1 | .verify = {typecheck: "", test: "", lint: "", package_manage
 git -C "$PF_ROOT/pf" commit -q -am "fixture: schema-1 stub"
 prun "$PF/clone" profile
 check "schema 1 with the init stub lists every verify field under Not declared" \
-    "0 $PFH"$'\n'"Base ref: origin/develop"$'\n'"$ALL_UNASKED" "$rc $out"
+    "0 $PFH"$'\n'"Base ref: origin/develop (the default)"$'\n'"$ALL_UNASKED" "$rc $out"
 lacks "schema 1's empty stub never renders as none" "none" "$out"
 
 prun "$PF/clone" config set verify.typecheck "pnpm run typecheck"
@@ -1011,7 +1117,7 @@ prun "$PF/clone" config set verify.hazards \
 check "config set verify.hazards with valid entries succeeds" 0 "$rc"
 prun "$PF/clone" profile
 check "the block matches the format #601 pastes" "0 $PFH
-Base ref: origin/develop
+Base ref: origin/develop (the default)
 Verify:
   typecheck: pnpm run typecheck
   test: pnpm run test

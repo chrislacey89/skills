@@ -151,6 +151,30 @@ The teardown is destructive; verify it is safe first (self-guard). All of these 
 - [ ] The feature branch is fully pushed — `git status` shows no unpushed commits, and `git log @{u}..` is empty.
 - [ ] A PR exists for this branch and is mergeable (`mergeable` is `MERGEABLE`; `mergeStateStatus` is not `BLOCKED`/`DIRTY`).
 - [ ] Required checks are green and review is approved (`reviewDecision` is `APPROVED`, or the repo does not require review and the user has explicitly accepted).
+- [ ] The PR targets the repo's base, or a branch that has not merged as it stands. A stacked PR (one `/execute` branched from a sibling slice's branch) keeps targeting that branch after the sibling's PR merges, and the three checks above still pass, so merging it would land it on a branch that never reaches the base. The block below reads the PR's base, that branch's tip here, and the merged PRs whose head is that branch ([gh pr list](https://cli.github.com/manual/gh_pr_list), whose JSON fields include `headRefOid`). It stops only when the tip is a merged PR's head commit or an ancestor of it ([git merge-base --is-ancestor](https://git-scm.com/docs/git-merge-base)), so a long-lived branch that merged once and has moved on, a reused branch name, or a fork's branch of the same name does not stop it. It writes nothing:
+
+```bash
+# stacked-base check: is this PR's base branch, as it stands, a PR head that already merged? Read-only.
+SC="<this skill's directory>/references/sidecar.sh"
+unread() { echo "stacked-base check unread: ${1}; check the PR's base by hand"; exit 0; }
+REPO_BASE="$(bash "$SC" base-ref --name --no-pr)" || unread "cannot read the repo's base"
+PR_BASE="$(gh pr view <number> --json baseRefName -q .baseRefName)" && [ -n "$PR_BASE" ] || unread "cannot read the PR's base"
+if [ "$PR_BASE" = "$REPO_BASE" ]; then echo "stacked-base check: the PR targets $REPO_BASE"; exit 0; fi
+TIP="$(git rev-parse -q --verify "refs/remotes/origin/$PR_BASE^{commit}" || git rev-parse -q --verify "refs/heads/$PR_BASE^{commit}")" \
+  || unread "$PR_BASE resolves to no commit here; run git fetch origin"
+MERGED="$(gh pr list --head "$PR_BASE" --state merged --json number,headRefOid -q '.[] | "\(.number) \(.headRefOid)"')" \
+  || unread "cannot list the merged PRs whose head is $PR_BASE"
+while read -r N OID; do
+  [ -n "$N" ] || continue
+  if [ "$TIP" = "$OID" ] || git merge-base --is-ancestor "$TIP" "$OID" 2>/dev/null; then
+    echo "stop: this PR targets $PR_BASE, which merged as PR #$N and has not moved since. Retarget it with: gh pr edit <number> --base $REPO_BASE, then re-run /pre-merge, since the diff against $REPO_BASE differs, then /closeout. On the sidecar backend, also clear the slice's recorded base: bash $SC work set <W-n> base \"\"" >&2
+    exit 1
+  fi
+done <<<"$MERGED"
+echo "stacked-base check: the PR targets $PR_BASE, which no merged PR carries as it stands"
+```
+
+  A `stop:` line is a failed precondition: relay it, and leave the retarget to the human ([gh pr edit](https://cli.github.com/manual/gh_pr_edit)). An `unread` line does not stop the closeout, and it is not a pass: on a forge `gh` cannot reach it always prints one, so name it in the report and let the human check the PR's base before going on.
 
 If any precondition fails, stop and report which one — do not merge or remove anything. A failed precondition is a signal to return to review, not to force through. When the one that failed is review — `reviewDecision` is `CHANGES_REQUESTED` — the route back is `/respond-to-review`: it checks each comment against the code, the human decides what to fix and what to push back on, and the fixes go through `/fix-findings` and a `/pre-merge` re-run before `/closeout` is run again.
 
@@ -344,18 +368,24 @@ case "$(bash "$SC" backend slices)" in
       SLICES="$(bash "$SC" work view "$PRD" --json | jq -r '(.decomposed_into // [])[]')" \
         || { echo "parent $PRD: cannot read it; check its slices by hand" >&2; exit 1; }
       [ -n "$SLICES" ] || { echo "parent $PRD: records no decomposition; check its slices by hand"; continue; }
-      OPEN=""
+      OPEN=""; NOT_PLANNED=""
       while IFS= read -r s; do
-        [ "$(bash "$SC" work view "$s" --json | jq -r '.state // empty')" = closed ] || OPEN="$OPEN $s"
+        case "$(bash "$SC" work view "$s" --json | jq -r '"\(.state // "") \(.close_reason // "")"')" in
+          "closed not-planned") NOT_PLANNED="$NOT_PLANNED $s" ;;
+          "closed "*) ;;
+          *) OPEN="$OPEN $s" ;;
+        esac
       done <<<"$SLICES"
-      if [ -z "$OPEN" ]; then echo "parent $PRD: every slice is closed"; else echo "parent $PRD: still open:$OPEN"; fi
+      if [ -n "$OPEN" ]; then echo "parent $PRD: still open:$OPEN"
+      elif [ -n "$NOT_PLANNED" ]; then echo "parent $PRD: every slice is closed (not planned:$NOT_PLANNED)"
+      else echo "parent $PRD: every slice is closed"; fi
     done <<<"$PARENTS"
     ;;
   *) echo "work item NOT closed: sidecar.sh backend slices failed" >&2; exit 1 ;;
 esac
 ```
 
-A refusal closes nothing, and none of them blocks the rest of the closeout. Relay the line and let the user close the right item with `work close W-<n>`: zero matches usually means the PR was never recorded on an item, and a match on a PRD means `/pre-merge` was given the PRD rather than the slice. More than one matching slice is not a refusal: they were built on one branch and merged in one PR, and each is closed and named. `parent <PRD>: every slice is closed` is not a close. Offer `work close <PRD>` as a confirm, after `SYSTEM-OVERVIEW.md` Step 9's research-artifact check, which stays the human's; never run it from this block.
+A refusal closes nothing, and none of them blocks the rest of the closeout. Relay the line and let the user close the right item with `work close W-<n>`: zero matches usually means the PR was never recorded on an item, and a match on a PRD means `/pre-merge` was given the PRD rather than the slice. More than one matching slice is not a refusal: they were built on one branch and merged in one PR, and each is closed and named. `parent <PRD>: every slice is closed` is not a close; a slice closed as not planned counts as closed and is named in that line, so the human sees what the PRD ships without. Offer `work close <PRD>` as a confirm, after `SYSTEM-OVERVIEW.md` Step 9's research-artifact check, which stays the human's; never run it from this block.
 
 `.claude/.fix-findings-active` is not removed here — `/fix-findings` removes its
 own flag on every exit path, and a copy still present at merge means that run

@@ -1057,6 +1057,47 @@ check "built and pr_mode leave the sidecar clean" "" "$(git -C "$SS" status --po
 clean "built and pr_mode leave the project clean" "$SP"
 
 # -----------------------------------------------------------------------------
+section "work: a slice closed as not planned (close_reason)"
+
+# A slice the team decides not to build is closed, so it stops holding its PRD
+# open, but it was never built: a dependent that waits on it stays blocked, and
+# the reason is on the item, as gh issue close --reason records it on an issue.
+runo "$SP" work create --kind slice --body-file "$tmp/sbody.md"; n1="$out"
+runo "$SP" work create --kind slice --blocked-by "$n1" --body-file "$tmp/sbody.md"; n2="$out"
+runo "$SP" work close "$n1" --not-planned
+check "close --not-planned exits 0" 0 "$rc"
+runo "$SP" work view "$n1" --json
+check "close --not-planned records state closed" closed "$(printf '%s' "$out" | jq -r .state)"
+check "close --not-planned records close_reason" not-planned "$(printf '%s' "$out" | jq -r .close_reason)"
+check "the commit subject names the close" "sidecar: work close $n1" "$(git -C "$SS" log -1 --format=%s)"
+ub "$SP"
+case $'\n'"$out"$'\n' in *$'\n'"$n2"$'\n'*) bad "a blocker closed as not planned is not met" "$out" ;; *) ok "a blocker closed as not planned is not met" ;; esac
+runo "$SP" trace "$n1"
+case "$out" in "$n1  slice  closed (not planned)"*) ok "trace prints the reason beside the state" ;; *) bad "trace prints the reason beside the state" "$out" ;; esac
+runo "$SP" trace "$n2"
+case "$out" in *"  blocked by  $n1 (closed, not planned)"*) ok "a dependent's trace shows its blocker as not planned" ;; *) bad "a dependent's trace shows its blocker as not planned" "$out" ;; esac
+runo "$SP" work close "$n1" --not-planned --superseded-by "$n2"
+check "close refuses --not-planned with --superseded-by" 2 "$rc"
+runo "$SP" work set "$n1" state open
+runo "$SP" work view "$n1" --json
+check "a reopen clears close_reason" null "$(printf '%s' "$out" | jq -r .close_reason)"
+runo "$SP" work close "$n1" --not-planned
+runo "$SP" work close "$n1"
+runo "$SP" work view "$n1" --json
+check "a plain close replaces the reason" null "$(printf '%s' "$out" | jq -r .close_reason)"
+runo "$SP" work create --kind slice --body-file "$tmp/sbody.md"; n3="$out"
+runo "$SP" work close "$n3" --superseded-by "$n2"
+runo "$SP" work close "$n3" --not-planned
+runo "$SP" work view "$n3" --json
+check "a later --not-planned close replaces an earlier --superseded-by" "null not-planned" "$(printf '%s' "$out" | jq -r '"\(.superseded_by) \(.close_reason)"')"
+runo "$SP" work close "$n3" --superseded-by "$n2"
+runo "$SP" work view "$n3" --json
+check "a later --superseded-by close replaces an earlier --not-planned" "$n2 null" "$(printf '%s' "$out" | jq -r '"\(.superseded_by) \(.close_reason)"')"
+ub "$SP"
+case $'\n'"$out"$'\n' in *$'\n'"$n2"$'\n'*) ok "a blocker closed plainly is met" ;; *) bad "a blocker closed plainly is met" "$out" ;; esac
+check "close_reason leaves the sidecar clean" "" "$(git -C "$SS" status --porcelain)"
+
+# -----------------------------------------------------------------------------
 section "work: concurrent creates claim distinct ids"
 
 mkproj none
@@ -1355,6 +1396,15 @@ gate "with no local branch, the gate reads the remote-tracking ref" W-2 "takeabl
 git -C "$P" update-ref -d refs/remotes/origin/slice-1
 gate "a built blocker whose branch resolves to no ref is blocked" W-2 'blocked [{"id":"W-1","state":"built"}]'
 check "the gate and work list --unblocked agree there" "" "$(cd "$P" && bash "$SC" work list --unblocked)"
+# A blocker closed --not-planned was never built: --unblocked does not count it
+# met, and the gate must not either, or /execute builds on work that does not exist.
+(cd "$P" && bash "$SC" work create --kind slice --body-file "$tmp/xslice.md" >/dev/null)                    # W-3
+(cd "$P" && bash "$SC" work create --kind slice --blocked-by W-3 --body-file "$tmp/xslice.md" >/dev/null)   # W-4
+(cd "$P" && bash "$SC" work close W-3 --not-planned >/dev/null)
+gate "a blocker closed as not planned is blocked, naming it not-planned" W-4 'blocked [{"id":"W-3","state":"not-planned"}]'
+check "the gate and work list --unblocked agree on it" "" "$(cd "$P" && bash "$SC" work list --unblocked)"
+(cd "$P" && bash "$SC" work close W-3 >/dev/null)
+gate "the same blocker closed plainly is met" W-4 "takeable ever_wired=1 comments=0"
 clean "the built-blocker gate leaves the project clean" "$P"
 P="$gate_p"
 
@@ -1404,9 +1454,16 @@ section "/execute on a work item: the start block records the branch on every ta
 # shellcheck disable=SC2016  # the needle is the skill's literal text
 start_block="$(skill_block "$EXEC" 'work set "$W" start_sha')"
 [ -n "$start_block" ] || bad "execute/SKILL.md carries the start block" "not found"
-# start <shell> <W-id>: run the extracted block in <shell>. Agents use bash and
-# zsh, so each shell gets its own slices and its own branches.
-start() { (cd "$P" && "$1" -c "${start_block//W=\"W-<n>\"/W=\"$2\"}" >/dev/null 2>"$tmp/stderr"); rc=$?; }
+# start <shell> <W-id> [<stacked-on>]: run the extracted block in <shell>, its
+# STACKED_ON placeholder filled with <stacked-on> (empty by default). Agents use
+# bash and zsh, so each shell gets its own slices and its own branches.
+stacked_ph='STACKED_ON="<the sibling slice branch this slice was branched from, else empty>"'
+case "$start_block" in *"$stacked_ph"*) ;; *) bad "the start block carries the STACKED_ON placeholder" "not found" ;; esac
+start() {
+    local b="${start_block//W=\"W-<n>\"/W=\"$2\"}"
+    b="${b//"$stacked_ph"/STACKED_ON=\"${3:-}\"}"
+    (cd "$P" && "$1" -c "$b" >/dev/null 2>"$tmp/stderr"); rc=$?
+}
 field() { (cd "$P" && bash "$SC" work view "$1" --json | jq -r ".$2 // empty"); }
 
 for sh in $gate_shells; do
@@ -1417,6 +1474,7 @@ for sh in $gate_shells; do
     first_start="$(field "$sw" start_sha)"
     check "the first run records start_sha ($sh)" "$(git -C "$P" rev-parse HEAD)" "$first_start"
     check "the first run records the branch ($sh)" "slice-one-$sh" "$(field "$sw" branch)"
+    check "a slice branched from the base records no base ($sh)" "" "$(field "$sw" base)"
     git -C "$P" commit -q --allow-empty -m "slice work"
     git -C "$P" checkout -q -b "slice-one-moved-$sh"
     start "$sh" "$sw"
@@ -1435,6 +1493,18 @@ for sh in $gate_shells; do
     check "an unborn HEAD fails the start block rather than recording nothing ($sh)" 1 "$rc"
     check "an unborn HEAD records no start_sha ($sh)" "" "$(field "$sw" start_sha)"
     git -C "$P" checkout -q -f "slice-one-moved-$sh"
+    # A slice stacked on a sibling's branch records that branch as its base,
+    # which base-ref reads; a later run with the placeholder empty keeps it.
+    sw="$(cd "$P" && bash "$SC" work create --kind slice --parent W-1 --body-file "$tmp/xslice.md")"
+    git -C "$P" checkout -q -b "slice-two-$sh"
+    start "$sh" "$sw" "slice-one-moved-$sh"
+    check "a stacked slice's start block exits 0 ($sh)" 0 "$rc"
+    check "a stacked slice records its sibling's branch as base ($sh)" "slice-one-moved-$sh" "$(field "$sw" base)"
+    start "$sh" "$sw"
+    check "a later run with STACKED_ON empty keeps the base ($sh)" "slice-one-moved-$sh" "$(field "$sw" base)"
+    start "$sh" "$sw" "no-such-branch-$sh"
+    check "a base that resolves to no branch fails the start block ($sh)" 1 "$rc"
+    git -C "$P" checkout -q "slice-one-moved-$sh"
 done
 clean "the start block leaves the project clean" "$P"
 

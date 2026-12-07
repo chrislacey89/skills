@@ -449,7 +449,7 @@ bash "$SC" work set "$PRD" decomposed_into "$SLICES"
 
 `work set` replaces the field rather than appending to it, so after a re-decomposition it holds only the ids given, and no older value has to be retired.
 
-**Re-decomposing on the sidecar backend.** `work list --unblocked` treats a closed blocker as done, so a superseded slice is closed only after every open item it gated has been pointed at what replaces it. Edges are rewritten in place with `work set W-<n> blocked_by`; no dependent is closed or created again. Work in this order:
+**Re-decomposing on the sidecar backend.** `work list --unblocked` treats a closed blocker as done, unless it was closed `--not-planned`, so a superseded slice is closed only after every open item it gated has been pointed at what replaces it. Edges are rewritten in place with `work set W-<n> blocked_by`; no dependent is closed or created again. Work in this order:
 
 1. Create the new slices through §7, blockers first.
 2. List the open work items whose `blocked_by` names a superseded slice. Set `OLD` to every superseded id. The check reads every open item in the store, not only this PRD's slices, because a slice under another PRD can be blocked by one of these. It skips the superseded slices themselves, and it stops on any read that fails rather than treating that item as not dependent. Each line it prints is a dependent and its current blockers.
@@ -481,7 +481,7 @@ bash "$SC" work edit "$ID" --body-file "$f" || exit 1
 bash "$SC" work set "$ID" blocked_by "$BLOCKED_BY"
 ```
 
-4. Close each superseded slice: `work close W-<old> --superseded-by W-<new>` when one slice replaces it, and `work close W-<old>` when it was split or dropped, because `--superseded-by` takes one id.
+4. Close each superseded slice: `work close W-<old> --superseded-by W-<new>` when one slice replaces it, `work close W-<old>` when it was split, because `--superseded-by` takes one id, and `work close W-<old> --not-planned` when it was dropped, so it does not read as built ([references/state-backend.md](references/state-backend.md) § Work items).
 5. Run the step 2 check again with the same `OLD`. It must print nothing. A line it prints is a dependent step 3 missed: rewrite it, and run the check again. Then run the `decomposed_into` block at the top of this section with the final `SLICES`, not the rewrite block from step 3.
 
 ### 9. Summary
@@ -520,7 +520,7 @@ Because this reads the edges themselves rather than a summary count, it is not s
 
 If the query returns `null` — every slice reports a nonzero `blocked_by` — surface the dependency cycle to the user before printing. Do not pick arbitrarily.
 
-On the sidecar backend, compute the first slice with `work list --unblocked`, which treats a closed blocker as non-gating and lists ids in numeric order. The block scopes the list to the ids §8 just recorded in `decomposed_into`, for the same reason the GitHub query is scoped. It prints the handoff line, or exits 1 when no slice is unblocked; report that as the dependency cycle, with the same rule as above.
+On the sidecar backend, compute the first slice with `work list --unblocked`, which treats a closed blocker as non-gating, unless it was closed `--not-planned`, and lists ids in numeric order. The block scopes the list to the ids §8 just recorded in `decomposed_into`, for the same reason the GitHub query is scoped. It prints the handoff line, or exits 1 when no slice is unblocked; report that as the dependency cycle, with the same rule as above.
 
 ```bash
 SC="<this skill's directory>/references/sidecar.sh"

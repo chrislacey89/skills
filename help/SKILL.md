@@ -44,7 +44,7 @@ echo "base=$BASE_BRANCH ref=$BASE_REF"
 git log --oneline "$BASE_REF..HEAD"
 ```
 
-Do not hardcode `main` or `master` — not every repo uses them (Skill Kit's own repo uses `prod`, and many others use `develop`, `trunk`, or a team-specific name). `base-ref` answers with the sidecar's declared `base_ref` when there is one, and otherwise the remote's default. When it exits nonzero it has found no base: relay its stderr and ask the user for the base branch name before continuing.
+Do not hardcode `main` or `master` — not every repo uses them (Skill Kit's own repo uses `prod`, and many others use `develop`, `trunk`, or a team-specific name). `base-ref` answers with this branch's open PR's target or its work item's recorded `base` when it has one, then the sidecar's declared `base_ref`, and otherwise the remote's default. When it exits nonzero it has found no base: relay its stderr and ask the user for the base branch name before continuing.
 
 **Phase 1b — gather the snapshot (run in parallel, each call independent):**
 
@@ -197,7 +197,7 @@ Every failure prints a line and exits 0, so it narrows the snapshot without canc
 
 - **`work items: n/a`** — the `github` backend. Rows 3–5 read the `gh issue list` results, as written.
 - **`work items: unavailable`** or **`unreadable`** — the sidecar could not be asked. Report the work-item signals as unavailable in "Where you are". Do not fall back to the `gh issue list` results for rows 3–5: on a project whose slices live in the sidecar, they show a different tracker's issues.
-- **`open PRDs:`, `open slices:`, `unblocked slices:`** — on the `sidecar` backend these replace the `gh issue list` results for rows 3–5. `unblocked slices` is `work list --unblocked`: an open slice whose every `blocked_by` id is closed, or `built` on this branch or a branch this one contains, with an id the store does not hold counted as open. `open slices` lists every slice not closed, `built` ones among them.
+- **`open PRDs:`, `open slices:`, `unblocked slices:`** — on the `sidecar` backend these replace the `gh issue list` results for rows 3–5. `unblocked slices` is `work list --unblocked`: an open slice whose every `blocked_by` id is closed (not `--not-planned`), or `built` on this branch or a branch this one contains, with an id the store does not hold counted as open. `open slices` lists every slice not closed, `built` ones among them.
 - **A trace per open PRD** — its first line is `W-<n>  prd  open`, and each `child` line is one of its slices with its state, followed by the lessons that slice taught. These decide rows 3–5.
 - **`branch work item:`** — the work item recorded on the current branch (`/execute` and `/pre-merge` write its `branch`), followed by its trace: parent, blockers, PR, fix runs, lessons. Report those lines in "Where you are". On the base branch it is not looked up, because a slice merged long ago may once have built there. `several` means slices share this branch, and none of them is the branch's.
 

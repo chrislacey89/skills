@@ -876,6 +876,11 @@ read_slices_arms() {
         check "$run_shell: sidecar: $three's differing prose is named on one line" 1 "$(grep -c "^$three: " <<<"$err")"
     done
     check "$run_shell: sidecar: a matching slice is not named" 0 "$(grep -c "^$b: " <<<"$err")"
+    # A slice closed --not-planned was never built: it must not read as a closed one.
+    (cd "$P" && bash "$REAL_SC" work close "$b" --not-planned) >/dev/null 2>&1 || fatal "could not close $b as not planned"
+    run_block "$read_slices" "$prd"
+    check "$run_shell: sidecar: a slice closed as not planned reads as not-planned" 'open,closed,open,not-planned' \
+        "$(jq -r '[.slices[].state] | join(",")' <<<"$out")"
     run_block "$read_slices" "$(work "$pitch" --kind prd)"
     check "$run_shell: sidecar: no slices is an empty list" '[]' "$(jq -c .slices <<<"$out")"
     run_block "$read_slices" "$a"; refused "sidecar: a slice is not a PRD"
