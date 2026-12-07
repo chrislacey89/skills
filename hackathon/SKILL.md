@@ -511,10 +511,19 @@ nothing in this phase moves the freeze or the submit-by time.
    step 2 to fix it, and repeat this step. Do not tick the rung yet (step 6
    does). Once every run is green, remove the rung's classification marker, as
    `/execute` Step 6 does, so the next rung classifies afresh and the gate
-   stays closed between rungs:
+   stays closed between rungs. A `stamp release` record is moved aside, as
+   `/execute` Step 6 moves it, not deleted:
 
    ```bash
    ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
+   if [ -f "$ROOT/.claude/.post-review-edit" ]; then
+     mv -f "$ROOT/.claude/.post-review-edit" "$ROOT/.claude/.release-pending"
+     git -C "$ROOT" check-ignore -q -- .claude/.release-pending; IGN=$?   # 0 ignored, 1 not ignored, 128 not in this repository
+     if [ "$IGN" -eq 1 ]; then
+       EXCL="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+       mkdir -p "$(dirname "$EXCL")" && printf '%s\n' '.claude/.release-pending' >> "$EXCL" && echo "release record: ignored in $EXCL"
+     fi
+   fi
    rm -f "$ROOT/.claude/.tdd-active" "$ROOT/.claude/.tdd-skipped" "$ROOT/.claude/.lfg-active" "$ROOT/.claude/.post-review-edit"
    ```
 4. Deploy the green commit to the deploy target, or confirm CI's deploy

@@ -1006,10 +1006,18 @@ merge. The asymmetry is deliberate and is the fail-safe direction: a leaked
 `.review-stamped` is a closed lock that announces itself the moment someone tries
 to edit.
 
-Then clear the classification markers. A fixer that loaded `/tdd` left one, and the branch goes back to `/pre-merge`, whose stamp lands on a branch that carries none:
+Then clear the classification markers. A fixer that loaded `/tdd` left one, and the branch goes back to `/pre-merge`, whose stamp lands on a branch that carries none. A `stamp release` record is moved aside as `/execute` Step 6 moves it ([Releasing the lock](references/state-backend.md#releasing-the-lock)):
 
 ```bash
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
+if [ -f "$PROJECT_DIR/.claude/.post-review-edit" ]; then
+  mv -f "$PROJECT_DIR/.claude/.post-review-edit" "$PROJECT_DIR/.claude/.release-pending"
+  git -C "$PROJECT_DIR" check-ignore -q -- .claude/.release-pending; IGN=$?   # 0 ignored, 1 not ignored, 128 not in this repository
+  if [ "$IGN" -eq 1 ]; then
+    EXCL="$(git -C "$PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+    mkdir -p "$(dirname "$EXCL")" && printf '%s\n' '.claude/.release-pending' >> "$EXCL" && echo "release record: ignored in $EXCL"
+  fi
+fi
 rm -f "$PROJECT_DIR/.claude/.tdd-active" "$PROJECT_DIR/.claude/.tdd-skipped" "$PROJECT_DIR/.claude/.lfg-active" "$PROJECT_DIR/.claude/.post-review-edit"
 ```
 
