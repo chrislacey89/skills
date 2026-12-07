@@ -263,22 +263,50 @@ install = "pnpm install"
 - [ ] Session is inside the worktree — `pwd` reports the worktree path (not the project root) because this session was started there by the hand-off, or, in the fallback only, entered it with `EnterWorktree { path }`. In an AFK/headless run, this item instead means the `cd <absolute-worktree-path> &&` prefix is being applied to every Bash call
 - [ ] `$CLAUDE_PROJECT_DIR` scoping correct — if the project references this env var in scripts, verify it resolves to the worktree path, not the primary repo
 - [ ] **Local git hooks are installed and their manager is on `PATH`** — `ls "$(git rev-parse --git-dir)/hooks/" | grep -v '\.sample$'` lists something, and the manager the repo declares (`lefthook`, `husky`, `pre-commit`, …) resolves. Hooks live in `.git/hooks`, which is **per-worktree and untracked**, so a fresh worktree inherits none of them — and the failure is silent in the worst direction: every commit succeeds, and every guarantee the repo documents at commit time simply did not run. If the manager is absent, either install it (`lefthook install`) or record in the Step 6 review notes that local gates were inactive for this branch, so nobody reads a green local run as the merge gate
-- [ ] Classification marker absent — `.claude/.tdd-active`, `.claude/.tdd-skipped`, `.claude/.lfg-active`, and `.claude/.post-review-edit` do not exist in the worktree (fresh slate; Step 3 creates one)
-- [ ] **Post-review lock flags absent, or the lock is this branch's own** — `.claude/.fix-findings-active` does not exist, and `.claude/.review-stamped` does not exist unless the block below kept it. Both normally belong to the *previous* branch's review: `/pre-merge` Phase 4 writes the first, `/fix-findings` writes the second, and `/closeout` and `/fix-findings` respectively remove them at the end of that branch. A leaked `.review-stamped` refuses every implementation write on this slice before it starts; a leaked `.fix-findings-active` holds the lock open for the whole slice, which is the silent direction. Delete a `.fix-findings-active` you find, and run the block below for `.review-stamped`. One case is not a leak: a branch reviewed with **Stamp only** (`/pre-merge`'s handoff menu) is stamped in the sidecar and gets no PR, so the next slice built on it starts under that branch's own lock. The block keeps the lock when the sidecar's stamp names the checked-out branch, and removes it otherwise. A kept lock refuses this slice's edits until the human releases it with the `stamp release` command the block prints, which puts the reason on record and tells the next `/pre-merge` where its review starts. The block reads the lock from `$CLAUDE_PROJECT_DIR` as given, with no containment check, because the hook, `/pre-merge`'s writer and `stamp release` all name that folder, and a lock judged anywhere else is not the one the hook enforces. When `CLAUDE_PROJECT_DIR` does not contain this checkout, the lock this block keeps or removes is that other folder's, and the session-marker block below does not read the variable at all, since only `/execute` reads its marker
+- [ ] Classification marker absent — `.claude/.tdd-active`, `.claude/.tdd-skipped`, `.claude/.lfg-active`, and `.claude/.post-review-edit` do not exist in the worktree (fresh slate; Step 3 creates one), except a `.claude/.post-review-edit` naming the checked-out branch, a `stamp release` in progress ([Releasing the lock](references/state-backend.md#releasing-the-lock)): the block below leaves that one and removes one naming another branch
+
+```bash
+# Is a stamp release's record this branch's? Leaves it, or removes one another branch left.
+REL="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/.claude/.post-review-edit"
+B="$(git branch --show-current)"
+if [ -f "$REL" ]; then
+  if [ -n "$B" ] && grep -qxF -- "branch=$B" "$REL"; then
+    echo "release in progress: $REL names $B, so it is left for /pre-merge"
+  else
+    RB=$(sed -n 's/^branch=//p' "$REL"); [ -n "$RB" ] || RB="no branch"
+    HERE="${B:-a detached HEAD}"
+    rm -f "$REL" && echo "release record removed: it names $RB, not $HERE"
+  fi
+fi
+```
+
+- [ ] **Post-review lock flags absent, or the lock is this branch's own** — `.claude/.fix-findings-active` does not exist, and `.claude/.review-stamped` does not exist unless the block below kept it. Both normally belong to the *previous* branch's review: `/pre-merge` Phase 4 writes the first, `/fix-findings` writes the second, and `/closeout` and `/fix-findings` respectively remove them at the end of that branch. A leaked `.review-stamped` refuses every implementation write on this slice before it starts; a leaked `.fix-findings-active` holds the lock open for the whole slice, which is the silent direction. Delete a `.fix-findings-active` you find, and run the block below for `.review-stamped`. One case is not a leak: a branch reviewed with **Stamp only** (`/pre-merge`'s handoff menu) is stamped in the sidecar and gets no PR, so the next slice built on it starts under that branch's own lock. The block keeps the lock when the flag's `branch=` names the checked-out branch, or, for a flag whose `branch=` is missing (written before the flag carried it) or empty (stamped on a detached HEAD), when its `head=` is this checkout's `HEAD`, and removes it otherwise. A test on ancestry would keep such a flag on the base after a merge of the reviewed branch, and on every branch cut from there. It reads the flag and not the stamp, because both stamp backends write the flag the same way, and it prints who made the lock and when either way. A kept lock refuses this slice's edits until the human releases it with the `stamp release` command the block prints, which puts the reason on record and tells the next `/pre-merge` where its review starts. The block reads the lock from `$CLAUDE_PROJECT_DIR` as given, with no containment check, because the hook, `/pre-merge`'s writer and `stamp release` all name that folder, and a lock judged anywhere else is not the one the hook enforces. When `CLAUDE_PROJECT_DIR` does not contain this checkout, the lock this block keeps or removes is that other folder's, and the session-marker block below does not read the variable at all, since only `/execute` reads its marker
 
 ```bash
 # Is the review lock the hook reads this branch's own? Prints nothing when there is none.
-SC="<this skill's directory>/references/sidecar.sh"
 # The folder the classification hook reads, /pre-merge writes, and stamp release clears.
 FLAG="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/.claude/.review-stamped"
 B="$(git branch --show-current)"
-STAMP=""
-[ -z "$B" ] || STAMP="$(bash "$SC" stamp read "$B" 2>/dev/null)"
 if [ -f "$FLAG" ]; then
-  if [ -n "$STAMP" ]; then
-    echo "review lock kept: the sidecar's stamp names $B. To edit past it, the human runs: bash \"$SC\" stamp release $B --reason \"<why>\""
+  LB=$(sed -n 's/^branch=//p' "$FLAG"); LH=$(sed -n 's/^head=//p' "$FLAG")
+  BY=$(sed -n 's/^by=//p' "$FLAG"); AT=$(sed -n 's/^at=//p' "$FLAG")
+  WHO="made by session ${BY:-unknown} at ${AT:-unknown}"
+  OWN=""; HERE="${B:-a detached HEAD}"
+  RELEASE="To edit past it, the human runs: bash \"<this skill's directory>/references/sidecar.sh\" stamp release ${B:-<branch>} --reason \"<why>\""
+  if [ -n "$LB" ]; then
+    [ "$LB" = "$B" ] && OWN=yes
+  elif [ -n "$LH" ] && [ "$LH" = "$(git rev-parse HEAD 2>/dev/null)" ]; then
+    # No branch= line, or an empty one: only the reviewed head itself keeps it.
+    OWN=head
+  fi
+  if [ "$OWN" = yes ]; then
+    echo "review lock kept: it names $B ($WHO). $RELEASE"
+  elif [ "$OWN" = head ]; then
+    echo "review lock kept: it carries no branch, and its head is this checkout's HEAD ($WHO). $RELEASE"
+  elif [ -n "$LB" ]; then
+    rm -f "$FLAG" && echo "review lock removed: it names $LB ($WHO), not $HERE, so it was left over from another branch"
   else
-    rm -f "$FLAG" && echo "review lock removed: no sidecar stamp names this branch ($B), so it was left over from another branch"
+    rm -f "$FLAG" && echo "review lock removed: it carries no branch, and its head is not this checkout's HEAD ($WHO), so it was left over from an earlier review"
   fi
 fi
 ```
@@ -984,9 +1012,17 @@ Wait for the user to review and confirm. Items they flag as needing a fix go und
 
 All commits should already be done by this point. This step handles post-implementation cleanup and the transition to `/pre-merge`. It removes only the classification markers — it deliberately does **not** tear down the worktree or branch. That is `/closeout`'s job at the pipeline tail, after the PR merges; removing the worktree here would destroy the branch before it is reviewed and merged.
 
-Remove the classification markers:
+Remove the classification markers. A `stamp release` record is moved aside, not deleted ([Releasing the lock](references/state-backend.md#releasing-the-lock)).
 
 ```bash
+if [ -f "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit" ]; then
+  mv -f "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit" "$CLAUDE_PROJECT_DIR/.claude/.release-pending"
+  git -C "$CLAUDE_PROJECT_DIR" check-ignore -q -- .claude/.release-pending; IGN=$?   # 0 ignored, 1 not ignored, 128 not in this repository
+  if [ "$IGN" -eq 1 ]; then
+    EXCL="$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+    mkdir -p "$(dirname "$EXCL")" && printf '%s\n' '.claude/.release-pending' >> "$EXCL" && echo "release record: ignored in $EXCL"
+  fi
+fi
 rm -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-active" "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped" "$CLAUDE_PROJECT_DIR/.claude/.lfg-active" "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit"
 ```
 
@@ -1049,6 +1085,7 @@ Hand it to the reviewer instead, as a `## Review Notes` block. Where the block i
 **Verification skipped, and why**
 - Tier 2.7 — not applicable: test runtime and deploy runtime are both Node 22.
 - Tier 2.5 dev-server boot — skipped, no Postgres available in this environment.
+- RED not observed for `rejects an expired token` — the test runner could not start while it was written, and was not back by handoff.
 
 **Scope absorbed under the Consumes gate**
 - #41 declared `ReportSchema` as a Zod schema; the tree had a plain object. Added the schema here; correction comment filed on #41.

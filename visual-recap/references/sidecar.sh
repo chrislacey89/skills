@@ -23,7 +23,7 @@
 #   sidecar.sh config set verify.hazards <json-array>   (each entry {reason, command?}; [] declares none)
 #   sidecar.sh config set conventions <json-array>   (one string per line of house style; [] declares none)
 #   sidecar.sh config set design <json {ref, note?}>   (one pointer the pack names and never fetches; "" declares none)
-#   sidecar.sh profile   (the repo-facts block a brief pastes: base ref, verify commands, hazards, conventions)
+#   sidecar.sh profile   (the repo-facts block a brief pastes: base ref, verify commands, hazards, conventions, and the review lock when one is on)
 #   sidecar.sh base-ref [--name] [--no-pr]   (the base branch: a ref safe as a range endpoint, or with --name the bare branch name; --no-pr skips the open PR's base and the work item's)
 #   sidecar.sh range [<W-n>]   (the commits a slice's review covers: <start_sha>..HEAD, or <base-ref>..HEAD)
 #   sidecar.sh path <research|solutions|review-responses|handoffs>
@@ -87,7 +87,8 @@
 # else the top level, as the hook reads them. On the sidecar backend it first
 # commits the same record as reviews/released/<slug>.json, a directory of its
 # own because <branch>.released is itself a branch name; stamp write and stamp
-# clear remove it. On the github backend the marker is the only record.
+# clear remove it. On the github backend the marker is the only record; where it
+# lives until the re-stamp is docs/state-backend.md § Releasing the lock.
 #
 # fixrun. <sidecar>/fix-runs/<slug>.jsonl holds one line per /fix-findings fix
 # commit on the sidecar backend, {branch, run, sha, thread?, work?}, where the
@@ -1202,7 +1203,7 @@ PROFILE_JQ="$ONE_LINE_JQ"'
      | if length > 0 then "Not declared (ask before running anything not listed): " + join(", ") else empty end)'
 
 cmd_profile() {
-    local base bsrc sc errf body src
+    local base bsrc sc errf body src proj lock lb by at cur line
     [ $# -eq 0 ] || die_usage "usage: sidecar.sh profile"
     in_repo || refuse "not inside a git repository"
     command -v jq >/dev/null 2>&1 || refuse "profile: jq is required to read the sidecar and is not on PATH; printing no profile"
@@ -1224,6 +1225,22 @@ cmd_profile() {
         body="$(jq -r --argjson fields "$VERIFY_FIELDS" "$PROFILE_JQ" "$src" 2>&1)"
     fi || refuse "profile: cannot read the repo facts from $src: $body"
     printf "## Repo profile (from the operator's sidecar; follow it)\nBase ref: %s (%s)\n%s\n" "$base" "$bsrc" "$body"
+    # The post-review edit lock, read where the hook reads it, and the same who
+    # and when /execute Step 0 prints, so a brief says the branch is locked.
+    proj="$(lock_project 2>/dev/null)" || proj=""
+    lock="$proj/.claude/.review-stamped"
+    if [ -n "$proj" ] && [ -f "$lock" ]; then
+        lb="$(sed -n 's/^branch=//p' "$lock")"; by="$(sed -n 's/^by=//p' "$lock")"; at="$(sed -n 's/^at=//p' "$lock")"
+        line="Review lock: .claude/.review-stamped names ${lb:-no branch} (made by session ${by:-unknown} at ${at:-unknown})"
+        cur="$(pgit branch --show-current 2>/dev/null)" || cur=""
+        if [ -n "$lb" ] && [ "$lb" != "$cur" ]; then
+            line="$line, not the checked-out branch ${cur:-(a detached HEAD)}"
+        fi
+        if [ -f "$proj/.claude/.fix-findings-active" ]; then
+            line="$line; open for /fix-findings while .claude/.fix-findings-active exists"
+        fi
+        printf '%s\n' "$line"
+    fi
 }
 
 # base_ref_of <name>: the range-endpoint ref for a base branch name, per the
@@ -1779,10 +1796,9 @@ lock_project() {
 
 # stamp_released <branch> [reason]: the head the branch's lock was released
 # at, or with "reason" the reason it was released for, or nothing. On the
-# sidecar backend both come from the committed record, which outlives the
-# cleanups that remove .claude/.post-review-edit before /pre-merge reads it.
+# sidecar backend both come from the committed record.
 stamp_released() {
-    local backend sc proj f key="${2:-head}" val=""
+    local backend sc proj f rec key="${2:-head}" val=""
     backend="$(cmd_backend stamp)" || exit 1
     if [ "$backend" = sidecar ]; then
         sc="$(do_resolve)" || exit 1
@@ -1791,9 +1807,13 @@ stamp_released() {
         val="$(jq -r --arg b "$1" --arg k "$key" 'select(.branch == $b) | .[$k] // empty' "$f" 2>/dev/null)" || return 0
     else
         proj="$(lock_project)" || refuse "stamp released: cannot find the project directory"
-        f="$proj/.claude/.post-review-edit"
-        [ -f "$f" ] || return 0
-        grep -qxF -- "branch=$1" "$f" || return 0
+        # Either file may hold it (docs/state-backend.md § Releasing the lock),
+        # and each may name another branch, so each is read for this one.
+        f=""
+        for rec in "$proj/.claude/.post-review-edit" "$proj/.claude/.release-pending"; do
+            if [ -f "$rec" ] && grep -qxF -- "branch=$1" "$rec"; then f="$rec"; break; fi
+        done
+        [ -n "$f" ] || return 0
         val="$(sed -n "s/^$key=//p" "$f")"
     fi
     if [ "$key" = reason ]; then

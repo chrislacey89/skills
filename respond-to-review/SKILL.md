@@ -491,7 +491,7 @@ timestamps, and the five disposition words never contain one.
 A teammate found a real defect that the pack's own review let through, and that
 escaped class is exactly what `/compound` captures. Mark it in the record and
 print one line per candidate once the round is written. This is the last point
-to name it: a candidate is a **fix** thread, so `/fix-findings` runs next and
+this skill names it: a candidate is a **fix** thread, so `/fix-findings` runs next and
 its menu is the handoff. Do not run `/compound` from here.
 
 ```
