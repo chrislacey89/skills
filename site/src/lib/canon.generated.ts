@@ -185,6 +185,15 @@ export const canon: CanonWork[] = [
 		],
 	},
 	{
+		full: "Explore It! — Elisabeth Hendrickson",
+		title: "Explore It!",
+		author: "Elisabeth Hendrickson",
+		type: "book",
+		citations: [
+			{ skill: "execute", tier: "secondary" },
+		],
+	},
+	{
 		full: "Exploring Requirements — Gause & Weinberg",
 		title: "Exploring Requirements",
 		author: "Gause & Weinberg",
@@ -250,6 +259,7 @@ export const canon: CanonWork[] = [
 		author: "Ammann & Offutt",
 		type: "book",
 		citations: [
+			{ skill: "execute", tier: "secondary" },
 			{ skill: "fix-findings", tier: "secondary" },
 			{ skill: "tdd", tier: "secondary" },
 		],
