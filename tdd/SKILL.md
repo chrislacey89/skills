@@ -102,6 +102,8 @@ RED:   Write test for first behavior → test fails
 GREEN: Write minimal code to pass → test passes
 ```
 
+**Red means the test ran and failed on its assertion**, with a message about the missing behavior. A runner error, a crash before any test ran, or a run that executed no tests is not red, whatever its exit code. [refactoring.md](refactoring.md) § *A broken build is not a red bar* and [tests.md](tests.md) § *A test name is a claim the assertion must be able to falsify* draw the same line for a migration and for a relational name. Every RED in this skill means this.
+
 This is your tracer bullet - proves the path works end-to-end.
 
 Choose a first test that exercises the full vertical path. Prefer one that forces you to create the module, wire the interface, and return a result — even if the result is trivial. The purpose is to resolve _where does this belong?_ before confronting correctness.
@@ -122,6 +124,8 @@ Rules:
 - Don't anticipate future tests
 - Keep tests focused on observable behavior
 - If getting to green requires more than one conceptual change, back out. Write a simpler test that isolates the prerequisite behavior. Get that green first, then return to the original test. A red bar lasting more than a few minutes is the signal to decompose.
+
+**If the test runner cannot start, restore it first.** When that is not possible now, keep to one test at a time and list each test written without an observed red. When the runner is back, run each listed test with the code that passes it temporarily removed, confirm it is red as § 2 defines it, and put the code back. A cycle is not done until then. A test still unconfirmed when control returns to `/execute` goes in its Review Notes under *Verification skipped, and why*.
 
 ### 4. Refactor
 
@@ -173,6 +177,7 @@ Mocking a type you don't own — a platform API (workerd crypto, edge-runtime gl
 [ ] Test uses public interface only
 [ ] Test would survive internal refactor
 [ ] Expected values come from an independent source, not the code's own formula
+[ ] Saw this test fail on its assertion, without the code that passes it
 [ ] Code is minimal for this test
 [ ] No speculative features added
 ```
