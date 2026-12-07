@@ -1599,8 +1599,9 @@ fill_block() {
 # release check. A site that deletes .post-review-edit deletes the only record of
 # a release on the github backend, so each must move it aside to the name Step 6
 # moves it to, read here from Step 6's own mv rather than typed.
-# shellcheck disable=SC2016  # `$CLAUDE_PROJECT_DIR` is the literal text being searched for, not an expansion
-pending_rel="$(sed -n 's|.*mv -f "[^"]*" "\$CLAUDE_PROJECT_DIR/\([^"]*\)".*|\1|p' <<<"$tdd_marker_remove")"
+# Step 6 names the project directory through a variable (`$ROOT`, which falls
+# back to the git toplevel), so the match takes any variable name.
+pending_rel="$(sed -n 's|.*mv -f "[^"]*" "\$[A-Za-z_]*/\([^"]*\)".*|\1|p' <<<"$tdd_marker_remove")"
 [ -n "$pending_rel" ] || fatal "no mv of the release record found in /execute Step 6's marker removal"
 ff_marker_remove="$(fenced_bash_block fix-findings/SKILL.md 'rm -f.*tdd-active' || true)"
 [ -n "$ff_marker_remove" ] || fatal "no classification-marker removal found in fix-findings/SKILL.md"
