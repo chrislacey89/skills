@@ -15,6 +15,11 @@
 # a real sidecar and a stubbed gh, and the state it leaves is read back with
 # `sidecar.sh work view`.
 #
+# /pre-merge's next-step menu marks /closeout recommended only after a read of
+# the preconditions /closeout Step 2 stops on (unpushed commits; the PR's
+# mergeable, mergeStateStatus and reviewDecision); that read runs here too, on
+# both stamp backends, against a pushed branch and a stubbed gh.
+#
 # Agents run these blocks in zsh, which does not word-split an unquoted
 # expansion, so every block runs in both shells
 # (skill-blocks-run-in-zsh-not-the-suites-bash-2026-10-25.md).
@@ -69,12 +74,16 @@ if command -v zsh >/dev/null 2>&1; then shells="bash zsh"
 elif [ -n "${CI:-}" ]; then bad "zsh is on PATH for the zsh arms" "zsh missing and CI is set"
 else printf '  SKIP zsh arms: zsh is not on PATH\n'; fi
 
-# The stub answers the two calls Phase 2's sidecar block makes, and records every call.
+# The stub answers the two calls Phase 2's sidecar block makes, and the PR read
+# the /closeout-preconditions block makes, and records every call.
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$GH_CALLS"
 case "$1 $2" in
+    "pr view")
+        [ -n "${GH_VIEW_FAIL:-}" ] && { echo "stub gh: cannot reach the forge" >&2; exit 1; }
+        printf '%s\n' "${GH_VIEW:-}" ;;
     "pr list") echo "" ;;
     "pr create") echo "https://github.com/acme/stack/pull/7" ;;
     *) echo "stub gh: unexpected call: $*" >&2; exit 1 ;;
@@ -104,12 +113,14 @@ so_block="$(block "$PM" 'work set "$W" pr_mode none')"
 mode_block="$(block "$PM" 'Does this branch record Stamp only?')"
 lock_block="$(block "$EX" 'review lock kept')"
 built_block="$(block "$EX" 'work set "$W" state built')"
+pre_block="$(block "$PM" 'closeout: not ready: ')"
 }
 section "the blocks"
 for pair in "pre-merge Phase 2's sidecar PR block:$pm_block" "pre-merge Phase 2's URL block:$url_block" \
             "pre-merge's Stamp only block:$so_block" "pre-merge's pr_mode read before the menu:$mode_block" \
             "execute Step 0's review-lock block:$lock_block" \
-            "execute Step 6's built block:$built_block"; do
+            "execute Step 6's built block:$built_block" \
+            "pre-merge's /closeout-preconditions read before the menu:$pre_block"; do
     if [ -n "${pair#*:}" ]; then ok "${pair%%:*} is found"; else bad "${pair%%:*} is found" "not found"; fi
 done
 
@@ -391,11 +402,86 @@ for sh in $shells; do
 done
 
 # -----------------------------------------------------------------------------
+section "the /closeout-preconditions read before the menu"
+
+# A project with no sidecar (the github backend) whose branch is pushed to a bare origin.
+CP="$tmp/pre"
+git init -q --bare "$tmp/pre-origin.git"
+git init -q "$CP"
+git -C "$CP" commit -q --allow-empty -m "root $CP"
+git -C "$CP" remote add origin "$tmp/pre-origin.git"
+git -C "$CP" checkout -q -b feat
+git -C "$CP" commit -q --allow-empty -m "Add the totals report"
+git -C "$CP" push -q -u origin feat 2>/dev/null || bad "fixture: push feat" "git push failed"
+# run_pre <shell> — the block with its placeholders filled, in $CP; GH_VIEW and GH_VIEW_FAIL pass through.
+run_pre() {
+    local b="${pre_block//PR=\"<the PR number Phase 2 created or found>\"/PR=\"7\"}"
+    : > "$tmp/calls"
+    out="$(cd "$CP" && GH_CALLS="$tmp/calls" PATH="$tmp/bin:$PATH" "$1" -c "$b" 2>"$tmp/stderr")"; rc=$?
+    err="$(cat "$tmp/stderr")"
+}
+for sh in $shells; do
+    GH_VIEW="MERGEABLE CLEAN APPROVED" run_pre "$sh"
+    check "$sh: pushed, mergeable, approved: ready" "closeout: ready" "$out"
+    check "$sh: it reads the three fields /closeout reads" "pr view 7 --json mergeable,mergeStateStatus,reviewDecision -q [.mergeable, .mergeStateStatus, .reviewDecision] | join(\" \")" "$(cat "$tmp/calls")"
+    GH_VIEW="MERGEABLE CLEAN " run_pre "$sh"
+    check "$sh: a repo that requires no review: ready" "closeout: ready" "$out"
+    GH_VIEW="MERGEABLE BLOCKED REVIEW_REQUIRED" run_pre "$sh"
+    check "$sh: a blocked PR is not ready, and says why" "closeout: not ready: mergeStateStatus is BLOCKED" "$out"
+    GH_VIEW="MERGEABLE CLEAN CHANGES_REQUESTED" run_pre "$sh"
+    check "$sh: changes requested is not ready" "closeout: not ready: review is CHANGES_REQUESTED" "$out"
+    GH_VIEW="MERGEABLE CLEAN REVIEW_REQUIRED" run_pre "$sh"
+    check "$sh: a clean PR still waiting on a required review is not ready" "closeout: not ready: review is REVIEW_REQUIRED" "$out"
+    GH_VIEW="CONFLICTING DIRTY APPROVED" run_pre "$sh"
+    check "$sh: a conflicting PR is not ready" "closeout: not ready: the PR is not mergeable (CONFLICTING)" "$out"
+    GH_VIEW="UNKNOWN UNKNOWN " run_pre "$sh"
+    check "$sh: mergeability not computed yet: exits 1" 1 "$rc"
+    check "$sh: …and says the read is unread" 1 "$(grep -c '^closeout preconditions unread: ' <<<"$err")"
+    GH_VIEW_FAIL=1 run_pre "$sh"
+    check "$sh: a failed PR read exits 1, unread" "1 1" "$rc $(grep -c '^closeout preconditions unread: gh pr view failed' <<<"$err")"
+done
+git -C "$CP" commit -q --allow-empty -m "Polish the totals report"
+for sh in $shells; do
+    GH_VIEW="MERGEABLE CLEAN APPROVED" run_pre "$sh"
+    check "$sh: an unpushed commit is not ready, names git push, and the PR is not read" "closeout: not ready: 1 commit(s) not pushed; git push clears it|" "$out|$(cat "$tmp/calls")"
+done
+git -C "$CP" push -q 2>/dev/null || bad "fixture: push the polish commit" "git push failed"
+# The sidecar backend: the branch can still have a PR the forge holds, so the
+# block reads it the same way, and a read that fails is never "ready".
+git -C "$CP" update-ref refs/remotes/origin/main "$(git -C "$CP" rev-list --max-parents=0 HEAD)"
+(cd "$CP" && bash "$SC" init --name pre --mode guest --write sidecar --in-tree-path none --no-migrate-archive >/dev/null 2>&1) \
+    || bad "fixture: init the preconditions project's sidecar" "sidecar.sh init failed"
+check "fixture: the preconditions project is on the sidecar stamp backend" sidecar "$(cd "$CP" && bash "$SC" backend stamp 2>/dev/null)"
+for sh in $shells; do
+    GH_VIEW="MERGEABLE CLEAN CHANGES_REQUESTED" run_pre "$sh"
+    check "$sh: sidecar: the PR is read, and changes requested is not ready" "closeout: not ready: review is CHANGES_REQUESTED" "$out"
+    GH_VIEW="MERGEABLE CLEAN APPROVED" run_pre "$sh"
+    check "$sh: sidecar: pushed, mergeable, approved: ready" "closeout: ready" "$out"
+    GH_VIEW_FAIL=1 run_pre "$sh"
+    check "$sh: sidecar: a PR the forge will not answer for exits 1, unread, and never prints ready" "1 1 0" "$rc $(grep -c '^closeout preconditions unread: gh pr view failed' <<<"$err") $(grep -c 'closeout: ready' <<<"$out")"
+done
+git -C "$CP" checkout -q -b local-only
+for sh in $shells; do
+    run_pre "$sh"
+    check "$sh: a branch with no upstream exits 1, unread" "1 1" "$rc $(grep -c '^closeout preconditions unread: ' <<<"$err")"
+done
+# shellcheck disable=SC2016  # the needles are the skill's literal text
+{
+check "a failed precondition keeps /closeout in the menu, unmarked, and names it" 1 "$(grep -c '^\*\*Read `/closeout`.s own preconditions before marking it recommended\.\*\*.*keep `/closeout` in its place, unmarked, with the precondition in its label' "$PM")"
+check "a failed read leaves /closeout unmarked too" 1 "$(grep -c '^\*\*Read `/closeout`.s own preconditions.*When the block exits non-zero, relay its line and leave `/closeout` unmarked' "$PM")"
+}
+
+# -----------------------------------------------------------------------------
 section "the prose says where Stamp only can exist"
 
 # shellcheck disable=SC2016  # the needles are the skill's literal text
 {
 check "the deferred-PR paragraph offers Stamp only" 1 "$(grep -c '^\*\*While Phase 2 is deferred, lead with the PR\.\*\*.*\*\*Stamp only' "$PM")"
+check "the Stamp only menu offers /compound on this branch after Stop here, only when a lesson emerged" 1 "$(grep -c '^\*\*A branch that records Stamp only gets neither menu\.\*\*.*Lead with \*\*→ Stop here.*When Phase 4.s \*"if — and only if — a durable lesson emerged"\* condition holds, offer \*\*`/compound` on this branch (capture the lesson; it lands with the branch this one is stacked under)\*\* after it' "$PM")"
+check "the Stamp only menu does not offer /compound again on the re-run /compound handed back" 1 "$(grep -c '^\*\*A branch that records Stamp only gets neither menu\.\*\*.*\*\*`/compound` on this branch ([^*]*)\*\* after it, except on the re-run `/compound` handed back' "$PM")"
+check "while /compound on this branch is offered, the Stamp only menu leaves Fold the fixups off" 1 "$(grep -c '^\*\*A branch that records Stamp only gets neither menu\.\*\*.*While it is offered, leave \*\*Fold the fixups\*\* off this menu' "$PM")"
+check "Phase 4's delta line names Stop here as the exit on a Stamp-only branch" 1 "$(grep -c 'the exit is /closeout, or Stop here on a Stamp-only branch\"$' "$PM")"
+check "Phase 4's handoff line has a no-PR form for a Stamp only branch" 1 "$(grep -c 'the line reads `\*\*Input:\*\* branch <name>, Stamp only (no PR)' "$PM")"
 check "the Stamp only menu leads with something other than the PR, /compound, or /closeout" 1 "$(grep -c '^\*\*A branch that records Stamp only gets neither menu\.\*\*.*leave out \*\*Open the PR\*\*, \*\*`/compound` in this PR\*\*, and \*\*`/closeout`\*\*.*Lead with \*\*→ Stop here' "$PM")"
 check "it says the option needs the sidecar stamp backend" 1 "$(grep -c '^\*\*While Phase 2 is deferred.*on the `github` backend the stamp lives in the PR body' "$PM")"
 }

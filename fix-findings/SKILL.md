@@ -1254,8 +1254,9 @@ from selecting findings, and what this exception has not shown, is
   dimensions on that delta with the tree readable around it, and replaces the
   existing stamp at the new head. Hand it the breaker verdicts as evidence, the
   finding numbers each commit closes, and Step 3's outcome lines, which it
-  records (`pre-merge/SKILL.md` Phase 4). Under § Unattended rounds, hand it
-  the `ROUNDS` the round-count block below set as well. There is no range to
+  records (`pre-merge/SKILL.md` Phase 4). Hand it the `ROUNDS` the
+  round-count block below set as well, on every run: its menu prices a further
+  round with it, and under § Unattended rounds it applies the cap to it. There is no range to
   hand it: it derives the range from the stamp, and falls back to the whole
   branch in the four states `pre-merge/SKILL.md` Phase 1 step 4 names. Then
   `/compound` if a lesson emerged — which commits onto the branch and hands
@@ -1312,7 +1313,7 @@ is recorded and where the mode ends.
 (recommended — review the fixes and re-stamp)**, **Fix another finding —
 `/fix-findings <numbers>`**, **Stop here — leave the fixes unreviewed on the
 branch**; Stop here's description says this round's outcome lines are recorded
-only by a `/pre-merge` run in this session that is handed them. **At two or more**, this branch has already been through a fix round
+only by a `/pre-merge` run in this session that is handed them. **Fix another finding**'s description may say, in one clause, that typing `--rounds` after the numbers starts § Unattended rounds; naming it adds no option and recommends nothing. **At two or more**, this branch has already been through a fix round
 and a re-review, and across three repos the third round found a new
 contradiction more often than it closed one (chrislacey89/skills#347 — chrislacey89/skills#345 counted its own
 rounds to five before deleting the rule it was patching). Lead with **→ Hand

@@ -40,7 +40,7 @@ On the `github` backend these lines are the pack's own repo convention and stay.
 
 ## Where the review's records live
 
-`backend stamp` decides all five rows. A skill that reads or writes one of them looks it up here rather than assuming the PR.
+`backend stamp` decides all six rows. A skill that reads or writes one of them looks it up here rather than assuming the PR.
 
 | Record | `github` backend | `sidecar` backend |
 |---|---|---|
@@ -49,8 +49,60 @@ On the `github` backend these lines are the pack's own repo convention and stay.
 | `/execute`'s `## Review Notes` | a block in the PR body | the newest comment on the work item whose first line is `## Review Notes` |
 | Loop-mode `## Review Disposition Ledger` | a block in the PR body | the newest comment on the work item whose first line is `## Review Disposition Ledger` |
 | A fix round's `## Fix Round Outcomes` | a block in the PR body | the newest comment on the work item whose first line is `## Fix Round Outcomes` |
+| An accepted size Concern's `## Size Accepted` | a block in the PR body | the newest comment on the work item whose first line is `## Size Accepted` |
 
-On the `sidecar` backend with no work item (the operator answered "none"), the last four rows have no home. Notes and a ledger are printed to the terminal and named as not persisted, and are never written into the PR instead, and so are a fix round's outcomes.
+On the `sidecar` backend with no work item (the operator answered "none"), the last five rows have no home. Notes and a ledger are printed to the terminal and named as not persisted, and are never written into the PR instead, and so are a fix round's outcomes. A size acceptance is not written either, so the next run asks again.
+
+### A size Concern the human accepted
+
+The Review-friendly Size dimension's remedy is a split, which no fix round makes. So `/pre-merge` Phase 4 asks the human whether to split or accept, and records an accept as this block, with the branch's changed-line count when it was accepted. An accept holds while the count stays at or below the accepted one, so a fix round or a `/compound` commit that does not grow the branch past it asks nothing; a larger count asks again. The PR body holds exactly one; a later accept replaces it. On the `sidecar` backend each accept is a new comment, and the newest one counts.
+
+The block below prints the record, with `N` set to the count the read printed. Both counts in it are padded to seven characters, so a replacement never changes the body's length and `/pre-merge`'s never-shorter guard cannot refuse it, which is why that skill pins `SHORT_SHA` too:
+
+```bash
+N="<the count the size read printed>"
+printf '## Size Accepted\n\n<!-- size-accepted: %07d -->\nAccepted at %7d changed lines (additions plus deletions). A larger count asks again.\n' "$N" "$N"
+```
+
+The read below is the one `/pre-merge` and `/closeout` both run. It counts the way the Review-friendly Size dimension of `/pre-merge`'s review checklist does: additions plus deletions from the base `/pre-merge` Phase 1 step 3 resolves to `HEAD`, with a binary file counting as nothing.
+
+```bash
+# Is a Review-friendly Size Concern accepted at the branch's current size?
+# Prints "size lines: <N>", then "size: accepted at <A> lines (the branch has
+# <N> now)" or a "size: not accepted" line; exits 1 with "size unread" on
+# stderr when a read fails.
+SC="<this skill's directory>/references/sidecar.sh"
+W="<the slice's W-<n>, or empty>"
+PR="<the PR number, or empty>"
+BASE_BRANCH="<sibling slice branch for a stacked PR, else empty>"   # the one /pre-merge Phase 1 step 3 was given
+if [ -n "$BASE_BRANCH" ]; then
+  if git rev-parse --verify -q "origin/$BASE_BRANCH^{commit}" >/dev/null; then BASE_REF="origin/$BASE_BRANCH"
+  elif git rev-parse --verify -q "$BASE_BRANCH^{commit}" >/dev/null; then BASE_REF="$BASE_BRANCH"
+  else echo "size unread: neither origin/$BASE_BRANCH nor $BASE_BRANCH resolves" >&2; exit 1; fi
+else
+  BASE_REF=$(bash "$SC" base-ref) || { echo "size unread: sidecar.sh base-ref failed" >&2; exit 1; }
+fi
+STAT=$(git diff --numstat "$BASE_REF...HEAD") || { echo "size unread: git diff failed" >&2; exit 1; }
+# A binary file's counts are "-", and count as nothing.
+NOW=$(printf '%s\n' "$STAT" | awk '$1 ~ /^[0-9]+$/ { n += $1 } $2 ~ /^[0-9]+$/ { n += $2 } END { print n + 0 }')
+echo "size lines: $NOW"
+case "$(bash "$SC" backend stamp)" in
+  github)
+    [ -n "$PR" ] || { echo "size: not accepted (no PR holds a record)"; exit 0; }
+    REC=$(gh pr view "$PR" --json body -q .body) || { echo "size unread: gh pr view failed" >&2; exit 1; } ;;
+  sidecar)
+    [ -n "$W" ] || { echo "size: not accepted (no work item holds a record)"; exit 0; }
+    ITEM=$(bash "$SC" work view "$W" --json) || { echo "size unread: sidecar.sh work view failed" >&2; exit 1; }
+    REC=$(jq -r '[(.comments // [])[] | select((.body | split("\n") | .[0]) == "## Size Accepted")] | last | .body // ""' <<<"$ITEM") \
+      || { echo "size unread: the work item did not parse" >&2; exit 1; } ;;
+  *) echo "size unread: sidecar.sh backend stamp failed" >&2; exit 1 ;;
+esac
+# The padding's leading zeros are dropped; at least one digit is kept.
+ACCEPTED=$(printf '%s\n' "$REC" | sed -n 's/.*<!-- size-accepted: 0*\([0-9][0-9]*\) -->.*/\1/p' | tail -1)
+if [ -n "$ACCEPTED" ] && [ "$NOW" -le "$ACCEPTED" ]; then echo "size: accepted at $ACCEPTED lines (the branch has $NOW now)"
+elif [ -n "$ACCEPTED" ]; then echo "size: not accepted (accepted at $ACCEPTED lines; the branch has $NOW now)"
+else echo "size: not accepted"; fi
+```
 
 `/fix-findings` records each fix run the same way `backend stamp` routes the stamp. On `github`, each fix commit ends with a `Fix-Findings-Run: <run id>` line, plus a `Review-Thread: <url>` line for a teammate thread. On `sidecar`, the commit carries neither, and `sidecar.sh fixrun record <branch> <run id> <sha> [--thread <url>] [--work <W-n>]` writes one line to `<sidecar>/fix-runs/<branch-slug>.jsonl`. `fixrun list <branch> --range <rev-range>` reads back only records whose commit is in the range, so a fold that rewrites a SHA drops its record the way it drops a trailer. `/fix-findings` § Handoff counts rounds from it, and `/respond-to-review` finds earlier fixes with it. `--work` names the slice the fix belongs to, and `/fix-findings` passes it when it was handed one. The file is keyed by branch and several slices can share a branch, so a record without `--work` belongs to the branch and to no slice. `fixrun list` prints the same line with or without it. The record is per commit, so a finding with no surviving commit (`refuted`, `blocked`, a reverted fix) is not in it: each finding's outcome is the line `/fix-findings` Step 3 prints, and the `/pre-merge` re-run it hands them to writes them to the `## Fix Round Outcomes` row above.
 

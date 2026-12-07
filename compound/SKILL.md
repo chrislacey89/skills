@@ -420,20 +420,31 @@ bash "$SC" commit -- "$ENTRY" -m "compound: <slug>"
 
 `commit` never pushes. Phase 4's mechanism and Phase 1's glossary edit, if any, live in the project and go through the in-PR path on their own; the sidecar holds the lesson only. Then record the lesson on its work item, below, and go to Phase 6's sidecar block. `scripts/test-sidecar-resolution.sh` runs this block as written.
 
-**In-PR (the default):** commit the solution document onto the open PR branch and push, so the entry joins the PR. Committing does not review it — the hand-back below is what makes it reviewed and merged with the code that taught it:
+**In-PR (the default):** commit the solution document onto the open PR branch and push, so the entry joins the PR. Committing does not review it — the hand-back below is what makes it reviewed and merged with the code that taught it. On a branch that records Stamp only (`pr_mode none` on its work item, from `/pre-merge`'s menu) there is no PR to join, and the branch may stay local: the block commits and does not push, and the hand-back below still applies. When the branch's PR mode cannot be read, the block stops before the commit, with the entry still staged, and pushes nothing:
 
 ```bash
 git add <path/to/entry>   # docs/solutions/<category>/<filename>.md, or the file Phase 3 wrote under in_tree_path
 git add <path/to/mechanism>   # Phase 4's mechanism — omit when Phase 4 did not fire, or recorded that none could be built
 git add UBIQUITOUS_LANGUAGE.md   # Phase 1's Vocabulary check — omit when it wrote nothing
 SC="<this skill's directory>/references/sidecar.sh"
+W="<the work item your caller named, or empty>"
 case "$(bash "$SC" backend stamp)" in
-  github) SUBJECT="docs: compound — <brief description of what was learned>" ;;
-  sidecar) SUBJECT="<plain subject naming what was learned>" ;;   # no "docs: compound" prefix: on a guest repo the subject reaches the client's PR
+  github) SUBJECT="docs: compound — <brief description of what was learned>"; MODE=pr ;;
+  sidecar) SUBJECT="<plain subject naming what was learned>"   # no "docs: compound" prefix: on a guest repo the subject reaches the client's PR
+    # The read /pre-merge § Handoff runs before its menu.
+    MODE=$(bash "$SC" work pr-mode "$W" --branch "$(git branch --show-current)") \
+      || { echo "compound aborted: sidecar.sh work pr-mode failed; nothing committed or pushed" >&2; exit 1; } ;;
   *) echo "compound aborted: sidecar.sh backend stamp failed; not guessing the github subject" >&2; exit 1 ;;
 esac
+case "$MODE" in
+  pr | "none "*) ;;
+  *) echo "compound aborted: sidecar.sh work pr-mode answered '$MODE'; nothing committed or pushed" >&2; exit 1 ;;
+esac
 git commit -m "$SUBJECT"
-git push        # in-PR path: push so the entry joins the open PR for review
+case "$MODE" in
+  "none "*) echo "not pushed: this branch records Stamp only (${MODE#none }), so it has no PR of its own" ;;
+  *) git push ;;   # in-PR path: push so the entry joins the open PR for review
+esac
 ```
 
 On the `sidecar` backend the subject names the lesson in plain words and carries no skill name, per [references/state-backend.md](references/state-backend.md) § Commit messages. Nothing reads the `docs: compound` prefix: `/closeout` Step 2 and `/pre-merge` judge this commit by its paths.
@@ -468,7 +479,7 @@ A flagged token is a commit that the fold or the squash will rewrite, or text th
 
 After the commit, record the lesson on its work item, below.
 
-**Then hand to a `/pre-merge` re-run — that push just moved the head past the review stamp.** `/pre-merge` Phase 4 recorded the SHA its review actually covered, and the commit above lands after it. `/compound` cannot fix that itself: `/pre-merge` is the stamp's only writer — pinned by `scripts/test-review-currency-marker.sh` — and a skill that stamped its own commit would certify as reviewed the one commit nothing independent read. So the in-PR path's terminal step is a review, not a merge.
+**Then hand to a `/pre-merge` re-run — that commit just moved the head past the review stamp.** `/pre-merge` Phase 4 recorded the SHA its review actually covered, and the commit above lands after it. `/compound` cannot fix that itself: `/pre-merge` is the stamp's only writer — pinned by `scripts/test-review-currency-marker.sh` — and a skill that stamped its own commit would certify as reviewed the one commit nothing independent read. So the in-PR path's terminal step is a review, not a merge.
 
 Hand to `/pre-merge` in author-mode. It reads the stamp (`references/state-backend.md` says where it lives), takes the post-stamp delta — this commit — as its subject, and re-stamps at the new head (its Phase 1 step 4). `/closeout` follows from `/pre-merge`'s own next-step menu; **the in-PR path never hands to `/closeout` directly.**
 
@@ -547,6 +558,20 @@ This rides the PR and will be consulted automatically during future /research an
 
 **Next session:** /pre-merge
 **Input:** PR #<n> — the post-stamp delta is this compound commit; review it and re-stamp, then /closeout
+```
+
+**Stamp-only branch** — the lesson is committed on a branch that gets no PR of its own, one commit past the stamp, and was not pushed. Hand off to the same re-run; the branch lands with the one it is stacked under:
+
+```
+Compounded onto branch <branch-name> (Stamp only, no PR): <path/to/entry>
+Mechanism: <path/to/mechanism>   [or: chrislacey89/skills#<n> — pack-level, filed] [or: none possible — <the one-line reason from the entry>] [or: n/a — Phase 4 did not fire]
+
+Key lesson: [One sentence summary of the most important takeaway]
+
+It is not yet reviewed: it landed after the stamp, so the re-run below reviews it.
+
+**Next session:** /pre-merge
+**Input:** branch <branch-name>, Stamp only (no PR) — the post-stamp delta is this compound commit; review it and re-stamp
 ```
 
 **Post-merge path (fallback)** — the work already shipped; this is the end of the loop:
@@ -651,4 +676,4 @@ Commit each written lesson where it lives: with `git` on the docs-only branch fo
 - **Produces:** durable `docs/solutions/` knowledge that feeds future `/research` and `/write-a-prd` sessions — riding the PR on the in-PR path, committed to base (or a small doc PR) on the post-merge path — and, when Phase 1's Vocabulary check fired, the `UBIQUITOUS_LANGUAGE.md` entry for a term the change introduced, renamed, or contradicted
 - **Comes after:** `/pre-merge` on the in-PR default path (capture onto the PR branch, hand back for a re-run that reviews the new commit and re-stamps, then `/closeout` merges code + lesson together); `/closeout` on the post-merge fallback path. `/compound` captures the lesson — it never merges, and it never writes the review-currency stamp
 - **Closes the loop on:** `/pre-merge`, `/closeout`, and shipped implementation work
-- **What comes next:** in-PR, a `/pre-merge` re-run in author-mode reviews the compound commit as the post-stamp delta and re-stamps, then `/closeout` merges the PR carrying the lesson; post-merge, the loop is closed. Either way, future features consult the compounded knowledge during discovery, research, and shaping
+- **What comes next:** in-PR, a `/pre-merge` re-run in author-mode reviews the compound commit as the post-stamp delta and re-stamps, then `/closeout` merges the PR carrying the lesson (on a branch that records Stamp only, the re-run's menu leads with Stop here, and the lesson lands with the branch it is stacked under); post-merge, the loop is closed. Either way, future features consult the compounded knowledge during discovery, research, and shaping

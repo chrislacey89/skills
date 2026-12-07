@@ -148,12 +148,19 @@ next_session="$(grep -oE '^\*\*Next session:\*\* /[a-z-]+' "$compound_skill" | h
 assert_eq '**Next session:** /pre-merge' "$next_session" \
     "/compound's in-PR closing block hands to /pre-merge (the re-run that reviews the commit and re-stamps)"
 
-# Exactly one such line: the post-merge fallback must NOT gain one, because on
-# that path there is no open PR, no stamp, and nothing to re-review. A second
-# line would also make the grep above ambiguous.
-next_session_count="$(grep -cE '^\*\*Next session:\*\* /[a-z-]+' "$compound_skill" || true)"
-assert_eq "1" "$next_session_count" \
-    "/compound carries exactly one Next-session line — the post-merge fallback still prints 'Loop closed.'"
+# Two such lines, both /pre-merge: the in-PR block and the Stamp-only block,
+# whose commit also lands past the stamp. The post-merge fallback must NOT gain
+# one, because on that path there is no open PR, no stamp, and nothing to
+# re-review.
+next_session_targets="$(grep -oE '^\*\*Next session:\*\* /[a-z-]+' "$compound_skill" | sort | uniq -c | sed 's/^ *//' || true)"
+assert_eq "2 **Next session:** /pre-merge" "$next_session_targets" \
+    "/compound's two Next-session lines (in-PR, Stamp only) both name /pre-merge — the post-merge fallback still prints 'Loop closed.'"
+stamp_only_close="$(awk '/^\*\*Stamp-only branch\*\*/ { on = 1; next } on && /^```$/ { if (inb) exit; inb = 1; next } inb { print }' "$compound_skill")"
+[[ -n "$stamp_only_close" ]] || fatal "no Stamp-only closing block in $compound_skill Phase 6"
+assert_eq "0" "$(grep -c 'PR #' <<<"$stamp_only_close" || true)" \
+    "the Stamp-only closing block names no PR number"
+assert_eq "1" "$(grep -cE '^\*\*Input:\*\* branch <[a-z-]+>, Stamp only \(no PR\)' <<<"$stamp_only_close" || true)" \
+    "the Stamp-only closing block names the branch, Stamp only, no PR"
 
 # The claim the handoff rests on: /compound is not licensed to re-stamp, so the
 # only way the stamp moves is by handing back. test-review-currency-marker.sh
@@ -295,7 +302,7 @@ assert_eq "" "$(run_closeout "$HEAD_SHA" "$HEAD_SHA")" \
 
 # Delta = the docs-only entry alone: this is the re-run /compound handed back,
 # and the recommendation must be suppressed so the cycle terminates.
-assert_eq "delta is a /compound entry — do not re-recommend /compound; the exit is /closeout" \
+assert_eq "delta is a /compound entry — do not re-recommend /compound; the exit is /closeout, or Stop here on a Stamp-only branch" \
     "$(run_premerge "$DOCS_ONLY_SHA" "$REVIEWED_SHA")" \
     "/pre-merge suppresses the /compound recommendation when the delta holds only docs/solutions/ paths"
 
@@ -308,7 +315,7 @@ assert_eq "" "$(run_premerge "$WITH_CODE_SHA" "$REVIEWED_SHA")" \
 # Delta = entry plus the root glossary (#512): the glossary is the Vocabulary
 # check's output, staged with the lesson, so this is still the re-run /compound
 # handed back and the recommendation is suppressed.
-assert_eq "delta is a /compound entry — do not re-recommend /compound; the exit is /closeout" \
+assert_eq "delta is a /compound entry — do not re-recommend /compound; the exit is /closeout, or Stop here on a Stamp-only branch" \
     "$(run_premerge "$WITH_GLOSSARY_SHA" "$WITH_CODE_SHA")" \
     "/pre-merge suppresses the recommendation when the delta holds docs/solutions/ and the root glossary only"
 
@@ -410,6 +417,87 @@ banned_sample="$(printf 'outside=$(git diff --name-only %s grep -qv "^docs/")' '
 assert_eq "grep -qv" \
     "$(grep -oE "$banned_reader" <<<"$banned_sample" || true)" \
     "the banned-reader pattern matches the draft that shipped the bug"
+
+# -----------------------------------------------------------------------------
+
+section "a Stamp-only branch commits the entry, does not push, and still hands back"
+
+# The in-PR commit block, run as written on three branches: one whose work
+# item records Stamp only (pr_mode none), one that gets a PR, and one with no
+# sidecar (the github backend). `git push` is replaced by a marker, so the
+# assertions see whether the block would have pushed.
+# shellcheck disable=SC2016  # the needle is the skill's literal text
+commit_block="$(extract_block "$compound_skill" 'git commit -m "$SUBJECT"')"
+[[ -n "$commit_block" ]] || fatal "no bash block in $compound_skill containing the in-PR commit"
+SCS="$repo_root/init-pipeline/scripts/sidecar.sh"
+export SKILL_KIT_SIDECAR_ROOT="$scratch/sidecars" SKILL_KIT_RESEARCH_ARCHIVE="$scratch/archive"
+# sidecar.sh init commits in the sidecar's own repository, which reads the
+# global identity. A runner has none, so the fixture carries its own.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$scratch/gitconfig"
+git config --file "$GIT_CONFIG_GLOBAL" user.name "Handoff Tester"
+git config --file "$GIT_CONFIG_GLOBAL" user.email "handoff@example.com"
+# mk_repo <name> <init|noinit> [pr_mode] — a repo on branch stack, with a sidecar
+# and one slice on the branch when asked.
+mk_repo() {
+    local r="$scratch/$1"
+    git init -q "$r"
+    git -C "$r" config user.email fixture@example.com
+    git -C "$r" config user.name fixture
+    git -C "$r" config core.hooksPath "$scratch/no-hooks"
+    git -C "$r" commit -q --allow-empty -m "root $r"
+    git -C "$r" remote add origin "https://github.com/acme/$1.git"
+    git -C "$r" update-ref refs/remotes/origin/main HEAD
+    git -C "$r" checkout -q -b stack
+    git -C "$r" commit -q --allow-empty -m "Add the totals report"
+    [[ "$2" == init ]] || return 0
+    ( cd "$r" && bash "$SCS" init --name "$1" --mode guest --write sidecar --in-tree-path none --no-migrate-archive >/dev/null 2>&1 ) \
+        || fatal "sidecar init failed for $1"
+    printf 'body\n' > "$scratch/w.md"
+    local w
+    w="$( cd "$r" && bash "$SCS" work create --kind slice --body-file "$scratch/w.md" )" || fatal "work create failed for $1"
+    ( cd "$r" && bash "$SCS" work set "$w" branch stack >/dev/null ) || fatal "work set branch failed for $1"
+    [[ -z "${3:-}" ]] || ( cd "$r" && bash "$SCS" work set "$w" pr_mode "$3" >/dev/null ) || fatal "work set pr_mode failed for $1"
+}
+# run_commit <name> [<sidecar.sh>] — the block in that repo, with the given
+# sidecar.sh (the real one by default) and no work item named; prints its output.
+run_commit() {
+    local b="${commit_block//<this skill\'s directory>\/references\/sidecar.sh/${2:-$SCS}}"
+    b="${b//W=\"<the work item your caller named, or empty>\"/W=\"\"}"
+    b="$(grep -v '^git add ' <<<"$b")"
+    b="${b//git commit -m/git commit -q --allow-empty -m}"
+    b="${b//git push/echo PUSHED}"
+    ( cd "$scratch/$1" && bash -c "$b" 2>&1 ) || true
+}
+mk_repo stamponly init none
+before="$(git -C "$scratch/stamponly" rev-list --count HEAD)"
+out="$(run_commit stamponly)"
+assert_eq "$((before + 1))" "$(git -C "$scratch/stamponly" rev-list --count HEAD)" "Stamp only: the entry is committed"
+assert_eq "0" "$(grep -c 'PUSHED' <<<"$out" || true)" "Stamp only: the block does not push"
+assert_eq "1" "$(grep -c '^not pushed: this branch records Stamp only' <<<"$out" || true)" "Stamp only: it says why it did not push"
+mk_repo withpr init
+out="$(run_commit withpr)"
+assert_eq "1" "$(grep -c 'PUSHED' <<<"$out" || true)" "a branch that gets a PR: the block pushes"
+mk_repo onforge noinit
+out="$(run_commit onforge)"
+assert_eq "1" "$(grep -c 'PUSHED' <<<"$out" || true)" "the github backend: the block pushes"
+# When the PR mode cannot be read (pr-mode fails, or answers neither "pr" nor
+# "none <W-n>"), the block stops before the commit and pushes nothing.
+# shellcheck disable=SC2016  # the stubs' own "$1" and "$@" expand when they run
+printf '#!/usr/bin/env bash\n[ "$1 ${2:-}" = "work pr-mode" ] && { echo refused >&2; exit 1; }\nexec bash "%s" "$@"\n' "$SCS" > "$scratch/pr-mode-fails.sh"
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\n[ "$1 ${2:-}" = "work pr-mode" ] && { echo maybe; exit 0; }\nexec bash "%s" "$@"\n' "$SCS" > "$scratch/pr-mode-odd.sh"
+for stub in fails odd; do
+    mk_repo "unread-$stub" init
+    before="$(git -C "$scratch/unread-$stub" rev-list --count HEAD)"
+    out="$(run_commit "unread-$stub" "$scratch/pr-mode-$stub.sh")"
+    assert_eq "$before|0" "$(git -C "$scratch/unread-$stub" rev-list --count HEAD)|$(grep -c 'PUSHED' <<<"$out" || true)" \
+        "PR mode unread ($stub): nothing is committed and nothing is pushed"
+    assert_eq "1" "$(grep -c '^compound aborted: ' <<<"$out" || true)" "PR mode unread ($stub): the block says it stopped"
+done
+# The hand-back is the same on both paths: the prose says the Stamp-only commit still goes to the re-run.
+assert_eq "1" "$(grep -c 'On a branch that records Stamp only' <<<"$phase5" || true)" \
+    "Phase 5 names the Stamp-only case beside the in-PR path"
+unset SKILL_KIT_SIDECAR_ROOT SKILL_KIT_RESEARCH_ARCHIVE GIT_CONFIG_NOSYSTEM GIT_CONFIG_GLOBAL
 
 # -----------------------------------------------------------------------------
 

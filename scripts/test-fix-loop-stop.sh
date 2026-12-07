@@ -37,7 +37,22 @@
 #      in /pre-merge's Phase 3 section or its delta re-run paragraph, and no
 #      bold span in /pre-merge's next-step menu paragraph or /fix-findings
 #      § Handoff's menu paragraphs contains --rounds.
-#   Each detector in 4 and 5 whose healthy result is zero hits is first run on
+#   6. Loop-mode's hand-back: /pre-merge Phase 5 Step 3 says only a human
+#      starts a fix, a session with no human to ask fixes nothing, and its one
+#      fix-route sentence names /fix-findings and no other skill; the
+#      "Not an auto-fixer" row points there. A controller holding the ledger
+#      is otherwise left a route around the fix round's checks (#190). The
+#      rule is about fixing only: neither passage says the operator is a
+#      human, because /lfg records and rolls up the ledger unattended.
+#   7. "Fix one anyway": its label is one bold span in /pre-merge's menu
+#      paragraph; the record clause after it names the variable the
+#      round-count block sets, as round <that + 1>, and its template carries no
+#      finding number (#190); /fix-findings hands that variable to every
+#      re-run, not only under the unattended rounds (#347, #803).
+#   8. /fix-findings § Handoff's menu paragraphs name --rounds in exactly one
+#      sentence, about the Fix another finding option, saying it adds no
+#      option and recommends nothing (#832: the flag is the human's to type).
+#   Each detector in 4 to 7 whose healthy result is zero hits is first run on
 #   a planted hit (it must fire) and a near miss (it must not), on text built
 #   here, before its zero on the real files is trusted
 #   (docs/solutions/testing-patterns/mechanism-generality-lags-the-pattern-2026-08-23.md).
@@ -276,6 +291,92 @@ assert_eq 1 "$(bold_flag_hits "**Fix all unattended (\`/fix-findings all $FLAG\`
 assert_eq 0 "$(bold_flag_hits "**Fix a finding on this branch first**: typing $FLAG after the numbers is the human's")" "self-test: the bold-span detector is silent on $FLAG outside a bold span"
 need "$(printf '%s\n%s\n' "$pm_menu" "$ff_menu" | grep -oE '\*\*[^*]+\*\*' || true)" "the menus' bold spans"
 assert_eq 0 "$(bold_flag_hits "$(printf '%s\n%s\n' "$pm_menu" "$ff_menu")")" "no bold span in either menu contains $FLAG"
+
+# -----------------------------------------------------------------------------
+section "loop-mode's hand-back names one fix route"
+
+step3="$(awk '/^#### Step 3 — Write the ledger and hand back/ { on = 1; next } on && /^#### / { exit } on { print }' "$PM" | tr '\n' ' ' | tr -s ' ')"
+need "$step3" "/pre-merge Phase 5 Step 3"
+assert_eq 1 "$(grep -cF '**Only a human starts a fix.**' <<<"$step3" || true)" "Phase 5 Step 3 says only a human starts a fix"
+# route_sentence <text> — the one sentence holding "fix route", split on ". ".
+route_sentence() { awk '{ n = split($0, s, /\. /); for (k = 1; k <= n; k++) if (index(s[k], "fix route")) print s[k] }' <<<"$1"; }
+# skills_named <text> — the backticked /skill names in <text>, one per line, sorted.
+# shellcheck disable=SC2016  # the backticks are markdown being matched, not a command substitution
+skills_named() { grep -oE '`/[a-z][a-z-]*`' <<<"$1" | sort -u || true; }
+# shellcheck disable=SC2016
+assert_eq '`/fix-findings` `/qa`' "$(skills_named "$(route_sentence 'Intro. A fix goes through `/fix-findings` or `/qa`; anything else is not a fix route. Outro')" | tr '\n' ' ' | sed 's/ $//')" "self-test: the route detector reports a second skill planted in the sentence"
+route="$(route_sentence "$step3")"
+need "$route" "the fix-route sentence in Phase 5 Step 3"
+assert_eq 1 "$(printf '%s\n' "$route" | grep -c . || true)" "Phase 5 Step 3 has exactly one fix-route sentence"
+# shellcheck disable=SC2016
+assert_eq '`/fix-findings`' "$(skills_named "$route")" "the fix-route sentence names /fix-findings and no other skill"
+assert_eq 1 "$(grep -cF 'A session with no human to ask fixes nothing.' <<<"$step3" || true)" "a session with no human to ask fixes nothing"
+not_row="$(grep -m1 '^- \*\*Not an auto-fixer\.\*\*' "$PM" || true)"
+need "$not_row" "/pre-merge's Not an auto-fixer row"
+assert_eq 1 "$(grep -cF 'Phase 5 Step 3 names the only fix route' <<<"$not_row" || true)" "the Not an auto-fixer row points at Phase 5 Step 3's fix route"
+assert_eq 0 "$(printf '%s\n%s\n' "$step3" "$not_row" | grep -ciF 'operator is a human' || true)" "neither passage says the operator is a human (/lfg acts on the ledger unattended)"
+
+# -----------------------------------------------------------------------------
+section "\"Fix one anyway\" carries the branch's own record"
+
+# The label is pinned here for the first time: one bold span, in the menu paragraph.
+anyway="$(grep -oE '\*\*Fix one anyway \([^*]+\)\*\*' <<<"$pm_menu" || true)"
+need "$anyway" "the Fix one anyway label in /pre-merge's menu paragraph"
+assert_eq 1 "$(printf '%s\n' "$anyway" | grep -c . || true)" "the menu paragraph has one Fix one anyway label"
+# The variable the round-count block sets in both backend arms.
+block_var="$(grep -oE '^ +[A-Z_]+=' <<<"$rounds_block" | tr -d ' =' | sort | uniq -d)"
+need "$block_var" "the variable the round-count block sets in both arms"
+# The record clause: the sentence after the label that holds a backticked "round <...>" template.
+record="$(awk '{ i = index($0, "**Fix one anyway ("); if (!i) exit; s = substr($0, i); n = split(s, p, /\. /); for (k = 1; k <= n; k++) if (index(p[k], "`round <")) { print p[k]; exit } }' <<<"$pm_menu")"
+need "$record" "the record clause after the Fix one anyway label"
+# shellcheck disable=SC2016  # the backticks are markdown being matched, not a command substitution
+assert_eq "$block_var" "$(grep -oE '`[A-Z_]+`' <<<"$record" | tr -d '`' | sort -u)" "the record clause names the ROUNDS variable the round-count block sets ($block_var)"
+# shellcheck disable=SC2016
+template="$(grep -oE '`round <[^`]+`' <<<"$record" || true)"
+need "$template" "the record template"
+# no_finding_number <text> — digits left once <placeholders> are removed. Healthy
+# is zero, so it is first run on a planted finding number and a near miss.
+no_finding_number() { printf '%s\n' "$1" | sed 's/<[^>]*>//g' | grep -cE '[0-9]' || true; }
+# shellcheck disable=SC2016
+assert_eq 1 "$(no_finding_number '`round <N>; finding 3 was raised on round <N>`')" "self-test: the finding-number detector fires on a planted number"
+# shellcheck disable=SC2016
+assert_eq 0 "$(no_finding_number '`round <ROUNDS + 1>; <X> of <Y>`')" "self-test: the finding-number detector is silent on numbers inside placeholders"
+assert_eq 0 "$(no_finding_number "$template")" "the record template carries no finding number"
+assert_eq 1 "$(grep -cE "round <$block_var \\+ 1>" <<<"$template" || true)" "the record states the next round as $block_var + 1"
+# The record appears at the threshold /fix-findings' own menu leads with handing
+# off (#347), read from both files rather than restated here.
+ff_at="$(grep -oE '\*\*At [a-z]+ or more\*\*' <<<"$ff_menu" | head -1 | sed -E 's/^\*\*At ([a-z]+) or more\*\*$/\1/' || true)"
+need "$ff_at" "the threshold in /fix-findings' menu (**At <n> or more**)"
+pm_at="$(grep -oE "handed this run a \`$block_var\` of [a-z]+ or more" <<<"$pm_menu" | sed -E 's/.* of ([a-z]+) or more$/\1/' || true)"
+need "$pm_at" "the threshold before the record clause in /pre-merge's menu"
+assert_eq "$ff_at" "$pm_at" "the record is added at the threshold /fix-findings' menu leads with hand-off ($ff_at or more)"
+# A re-review that raised no findings has its own wording, not "0 of 0".
+# shellcheck disable=SC2016
+zero="$(awk '{ i = index($0, "**Fix one anyway ("); if (!i) exit; s = substr($0, i); n = split(s, p, /\. /); for (k = 1; k <= n; k++) if (index(p[k], "raised no findings")) { print p[k]; exit } }' <<<"$pm_menu")"
+need "$zero" "the record's wording for a re-review that raised no findings"
+# shellcheck disable=SC2016
+assert_eq 1 "$(grep -cE "\`round <$block_var \\+ 1>; this re-review raised no findings\`" <<<"$zero" || true)" "a re-review with no findings reads round <$block_var + 1>; this re-review raised no findings"
+# /fix-findings hands ROUNDS to every re-run, not only under the unattended rounds.
+ff_comes="$(awk '/^## Handoff/ { h = 1 } h && /^- \*\*Comes next by default:\*\*/ { on = 1 } on && /^$/ { exit } on { print }' "$FF" | tr '\n' ' ' | tr -s ' ')"
+need "$ff_comes" "/fix-findings § Handoff's Comes next by default bullet"
+# shellcheck disable=SC2016
+hand="$(awk '{ n = split($0, p, /\. /); for (k = 1; k <= n; k++) if (index(p[k], "hand it the `ROUNDS`") || index(p[k], "Hand it the `ROUNDS`")) print p[k] }' <<<"$ff_comes")"
+need "$hand" "the sentence handing ROUNDS to the re-run"
+# shellcheck disable=SC2016
+case "${hand# }" in
+    'Hand it the `ROUNDS`'*'on every run'*) ok "/fix-findings hands ROUNDS to the re-run on every run, not only under the unattended rounds" ;;
+    *) bad "/fix-findings hands ROUNDS to the re-run on every run, not only under the unattended rounds" "got: $hand" ;;
+esac
+
+# -----------------------------------------------------------------------------
+section "/fix-findings' own menu names $FLAG in one clause, as no option"
+
+# Every sentence of /fix-findings § Handoff's menu paragraphs that names the flag.
+ff_flag="$(awk '{ n = split($0, p, /\. /); for (k = 1; k <= n; k++) if (index(p[k], "--rounds")) print p[k] }' <<<"$ff_menu")"
+need "$ff_flag" "a sentence naming $FLAG in /fix-findings § Handoff's menu paragraphs"
+assert_eq 1 "$(printf '%s\n' "$ff_flag" | grep -c . || true)" "one sentence of /fix-findings' menu names $FLAG"
+assert_eq 1 "$(grep -cF '**Fix another finding**' <<<"$ff_flag" || true)" "that sentence is about the Fix another finding option"
+assert_eq 1 "$(grep -cF 'adds no option and recommends nothing' <<<"$ff_flag" || true)" "that sentence says naming it adds no option and recommends nothing"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
