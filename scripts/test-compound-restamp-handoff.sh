@@ -431,6 +431,11 @@ commit_block="$(extract_block "$compound_skill" 'git commit -m "$SUBJECT"')"
 [[ -n "$commit_block" ]] || fatal "no bash block in $compound_skill containing the in-PR commit"
 SCS="$repo_root/init-pipeline/scripts/sidecar.sh"
 export SKILL_KIT_SIDECAR_ROOT="$scratch/sidecars" SKILL_KIT_RESEARCH_ARCHIVE="$scratch/archive"
+# sidecar.sh init commits in the sidecar's own repository, which reads the
+# global identity. A runner has none, so the fixture carries its own.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$scratch/gitconfig"
+git config --file "$GIT_CONFIG_GLOBAL" user.name "Handoff Tester"
+git config --file "$GIT_CONFIG_GLOBAL" user.email "handoff@example.com"
 # mk_repo <name> <init|noinit> [pr_mode] — a repo on branch stack, with a sidecar
 # and one slice on the branch when asked.
 mk_repo() {
@@ -492,7 +497,7 @@ done
 # The hand-back is the same on both paths: the prose says the Stamp-only commit still goes to the re-run.
 assert_eq "1" "$(grep -c 'On a branch that records Stamp only' <<<"$phase5" || true)" \
     "Phase 5 names the Stamp-only case beside the in-PR path"
-unset SKILL_KIT_SIDECAR_ROOT SKILL_KIT_RESEARCH_ARCHIVE
+unset SKILL_KIT_SIDECAR_ROOT SKILL_KIT_RESEARCH_ARCHIVE GIT_CONFIG_NOSYSTEM GIT_CONFIG_GLOBAL
 
 # -----------------------------------------------------------------------------
 
