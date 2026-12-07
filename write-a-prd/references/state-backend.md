@@ -40,7 +40,7 @@ On the `github` backend these lines are the pack's own repo convention and stay.
 
 ## Where the review's records live
 
-`backend stamp` decides all four rows. A skill that reads or writes one of them looks it up here rather than assuming the PR.
+`backend stamp` decides all six rows. A skill that reads or writes one of them looks it up here rather than assuming the PR.
 
 | Record | `github` backend | `sidecar` backend |
 |---|---|---|
@@ -48,10 +48,63 @@ On the `github` backend these lines are the pack's own repo convention and stay.
 | PR lineage | the PR body's `## PRD` and `## Slices` sections | the work item's `parent`, `blocked_by`, and `pr` fields |
 | `/execute`'s `## Review Notes` | a block in the PR body | the newest comment on the work item whose first line is `## Review Notes` |
 | Loop-mode `## Review Disposition Ledger` | a block in the PR body | the newest comment on the work item whose first line is `## Review Disposition Ledger` |
+| A fix round's `## Fix Round Outcomes` | a block in the PR body | the newest comment on the work item whose first line is `## Fix Round Outcomes` |
+| An accepted size Concern's `## Size Accepted` | a block in the PR body | the newest comment on the work item whose first line is `## Size Accepted` |
 
-On the `sidecar` backend with no work item (the operator answered "none"), the last three rows have no home. Notes and a ledger are printed to the terminal and named as not persisted, and are never written into the PR instead.
+On the `sidecar` backend with no work item (the operator answered "none"), the last five rows have no home. Notes and a ledger are printed to the terminal and named as not persisted, and are never written into the PR instead, and so are a fix round's outcomes. A size acceptance is not written either, so the next run asks again.
 
-`/fix-findings` records each fix run the same way `backend stamp` routes the stamp. On `github`, each fix commit ends with a `Fix-Findings-Run: <run id>` line, plus a `Review-Thread: <url>` line for a teammate thread. On `sidecar`, the commit carries neither, and `sidecar.sh fixrun record <branch> <run id> <sha> [--thread <url>] [--work <W-n>]` writes one line to `<sidecar>/fix-runs/<branch-slug>.jsonl`. `fixrun list <branch> --range <rev-range>` reads back only records whose commit is in the range, so a fold that rewrites a SHA drops its record the way it drops a trailer. `/fix-findings` § Handoff counts rounds from it, and `/respond-to-review` finds earlier fixes with it. `--work` names the slice the fix belongs to, and `/fix-findings` passes it when it was handed one. The file is keyed by branch and several slices can share a branch, so a record without `--work` belongs to the branch and to no slice. `fixrun list` prints the same line with or without it.
+### A size Concern the human accepted
+
+The Review-friendly Size dimension's remedy is a split, which no fix round makes. So `/pre-merge` Phase 4 asks the human whether to split or accept, and records an accept as this block, with the branch's changed-line count when it was accepted. An accept holds while the count stays at or below the accepted one, so a fix round or a `/compound` commit that does not grow the branch past it asks nothing; a larger count asks again. The PR body holds exactly one; a later accept replaces it. On the `sidecar` backend each accept is a new comment, and the newest one counts.
+
+The block below prints the record, with `N` set to the count the read printed. Both counts in it are padded to seven characters, so a replacement never changes the body's length and `/pre-merge`'s never-shorter guard cannot refuse it, which is why that skill pins `SHORT_SHA` too:
+
+```bash
+N="<the count the size read printed>"
+printf '## Size Accepted\n\n<!-- size-accepted: %07d -->\nAccepted at %7d changed lines (additions plus deletions). A larger count asks again.\n' "$N" "$N"
+```
+
+The read below is the one `/pre-merge` and `/closeout` both run. It counts the way the Review-friendly Size dimension of `/pre-merge`'s review checklist does: additions plus deletions from the base `/pre-merge` Phase 1 step 3 resolves to `HEAD`, with a binary file counting as nothing.
+
+```bash
+# Is a Review-friendly Size Concern accepted at the branch's current size?
+# Prints "size lines: <N>", then "size: accepted at <A> lines (the branch has
+# <N> now)" or a "size: not accepted" line; exits 1 with "size unread" on
+# stderr when a read fails.
+SC="<this skill's directory>/references/sidecar.sh"
+W="<the slice's W-<n>, or empty>"
+PR="<the PR number, or empty>"
+BASE_BRANCH="<sibling slice branch for a stacked PR, else empty>"   # the one /pre-merge Phase 1 step 3 was given
+if [ -n "$BASE_BRANCH" ]; then
+  if git rev-parse --verify -q "origin/$BASE_BRANCH^{commit}" >/dev/null; then BASE_REF="origin/$BASE_BRANCH"
+  elif git rev-parse --verify -q "$BASE_BRANCH^{commit}" >/dev/null; then BASE_REF="$BASE_BRANCH"
+  else echo "size unread: neither origin/$BASE_BRANCH nor $BASE_BRANCH resolves" >&2; exit 1; fi
+else
+  BASE_REF=$(bash "$SC" base-ref) || { echo "size unread: sidecar.sh base-ref failed" >&2; exit 1; }
+fi
+STAT=$(git diff --numstat "$BASE_REF...HEAD") || { echo "size unread: git diff failed" >&2; exit 1; }
+# A binary file's counts are "-", and count as nothing.
+NOW=$(printf '%s\n' "$STAT" | awk '$1 ~ /^[0-9]+$/ { n += $1 } $2 ~ /^[0-9]+$/ { n += $2 } END { print n + 0 }')
+echo "size lines: $NOW"
+case "$(bash "$SC" backend stamp)" in
+  github)
+    [ -n "$PR" ] || { echo "size: not accepted (no PR holds a record)"; exit 0; }
+    REC=$(gh pr view "$PR" --json body -q .body) || { echo "size unread: gh pr view failed" >&2; exit 1; } ;;
+  sidecar)
+    [ -n "$W" ] || { echo "size: not accepted (no work item holds a record)"; exit 0; }
+    ITEM=$(bash "$SC" work view "$W" --json) || { echo "size unread: sidecar.sh work view failed" >&2; exit 1; }
+    REC=$(jq -r '[(.comments // [])[] | select((.body | split("\n") | .[0]) == "## Size Accepted")] | last | .body // ""' <<<"$ITEM") \
+      || { echo "size unread: the work item did not parse" >&2; exit 1; } ;;
+  *) echo "size unread: sidecar.sh backend stamp failed" >&2; exit 1 ;;
+esac
+# The padding's leading zeros are dropped; at least one digit is kept.
+ACCEPTED=$(printf '%s\n' "$REC" | sed -n 's/.*<!-- size-accepted: 0*\([0-9][0-9]*\) -->.*/\1/p' | tail -1)
+if [ -n "$ACCEPTED" ] && [ "$NOW" -le "$ACCEPTED" ]; then echo "size: accepted at $ACCEPTED lines (the branch has $NOW now)"
+elif [ -n "$ACCEPTED" ]; then echo "size: not accepted (accepted at $ACCEPTED lines; the branch has $NOW now)"
+else echo "size: not accepted"; fi
+```
+
+`/fix-findings` records each fix run the same way `backend stamp` routes the stamp. On `github`, each fix commit ends with a `Fix-Findings-Run: <run id>` line, plus a `Review-Thread: <url>` line for a teammate thread. On `sidecar`, the commit carries neither, and `sidecar.sh fixrun record <branch> <run id> <sha> [--thread <url>] [--work <W-n>]` writes one line to `<sidecar>/fix-runs/<branch-slug>.jsonl`. `fixrun list <branch> --range <rev-range>` reads back only records whose commit is in the range, so a fold that rewrites a SHA drops its record the way it drops a trailer. `/fix-findings` § Handoff counts rounds from it, and `/respond-to-review` finds earlier fixes with it. `--work` names the slice the fix belongs to, and `/fix-findings` passes it when it was handed one. The file is keyed by branch and several slices can share a branch, so a record without `--work` belongs to the branch and to no slice. `fixrun list` prints the same line with or without it. The record is per commit, so a finding with no surviving commit (`refuted`, `blocked`, a reverted fix) is not in it: each finding's outcome is the line `/fix-findings` Step 3 prints, and the `/pre-merge` re-run it hands them to writes them to the `## Fix Round Outcomes` row above.
 
 `/respond-to-review`'s record is not in the table, because `backend stamp` does not decide it. It goes to `<sidecar>/review-responses/pr-<n>.md` on either backend, found through `sidecar.sh path review-responses` and committed with `sidecar.sh commit`. It is the author's private account of a teammate's review, never written to the PR, and its directory is separate from `reviews/` so it cannot collide with a stamp. With no sidecar it is printed to the terminal and named as not persisted.
 
@@ -77,16 +130,18 @@ Every write commits inside the sidecar and never pushes. No verb writes to the p
 
 ## The base branch
 
-`bash "$SC" base-ref [--name]` answers the base a review measures against. An open PR for the current branch comes first: its base is read with `gh pr view` ([gh pr view](https://cli.github.com/manual/gh_pr_view)) on a GitHub remote whose `backend stamp` answers `github`, and nowhere else, so a guest repo and a repo on another forge never reach `gh` through it. With no `gh`, a failed read, or no open PR, it answers as before: the declared `base_ref`, then the `origin/HEAD` default.
+`bash "$SC" base-ref [--name] [--no-pr]` answers the base a review measures against. An open PR for the current branch comes first: its base is read with `gh pr view` ([gh pr view](https://cli.github.com/manual/gh_pr_view)) on a GitHub remote whose `backend stamp` answers `github`, and nowhere else, so a guest repo and a repo on another forge never reach `gh` through it. With no `gh`, a failed read, or no open PR, it reads the `base` recorded on the work items below, then the declared `base_ref`, then the `origin/HEAD` default. `--no-pr` skips the PR and the work item, for a caller that wants the repo's base rather than this branch's. `profile` prints where the answer came from on its `Base ref:` line: this branch's open PR, a work item, the declared `base_ref`, or the default.
 
 ## Releasing the lock
 
-`bash "$SC" stamp release <branch> --reason "<why>"` is the route past the post-review edit lock for an edit that is not a review finding. It works on both backends and never writes a stamp: the branch's stamp keeps naming the commit the last review read, and `/pre-merge` is still the only skill that moves it. It removes `.claude/.review-stamped` and writes `.claude/.post-review-edit`, which the classification hook reads and `/pre-merge`'s stamp blocks remove.
+`bash "$SC" stamp release <branch> --reason "<why>"` is the route past the post-review edit lock for an edit that is not a review finding. It works on both backends and never writes a stamp: the branch's stamp keeps naming the commit the last review read, and `/pre-merge` is still the only skill that moves it. It removes `.claude/.review-stamped` and writes `.claude/.post-review-edit`, which the classification hook reads as a marker.
+
+**The record lasts until the re-stamp.** Every block that clears the classification markers before the re-stamp moves `.claude/.post-review-edit` to `.claude/.release-pending` instead of deleting it, because on the `github` backend that file is the release's only record. The hook does not read the new name, so the gate behaves as with no marker. A project set up before `/init-pipeline` § 6 reserved the name does not ignore it, and nothing re-runs § 6 for a path the hook does not read, so each move adds it to the repository's `info/exclude` when [`git check-ignore`](https://git-scm.com/docs/git-check-ignore) says it is not ignored. `/execute` Step 0 leaves a `.claude/.post-review-edit` that names the checked-out branch, since that is a release in progress, and removes one that names another branch. `stamp released` reads both files for the branch it is asked about, and `/pre-merge`'s stamp blocks remove both.
 
 | | `github` backend | `sidecar` backend |
 |---|---|---|
 | The stamp it requires | the marker in the open PR's body, read with `gh`; with no `gh`, a failed read, or no marker it refuses | the branch's `reviews/<branch-slug>.json`; with none it refuses |
-| Where `released_at`, `head` and `reason` are kept | in `.claude/.post-review-edit` alone, local and gone at the re-stamp; nothing is written to the PR | in that file, and committed as `<sidecar>/reviews/released/<branch-slug>.json` until the next `stamp write` or `stamp clear` |
+| Where `released_at`, `head` and `reason` are kept | in that local file alone, kept as above until the re-stamp; nothing is written to the PR | in that file, and committed as `<sidecar>/reviews/released/<branch-slug>.json` until the next `stamp write` or `stamp clear` |
 
 It also refuses a missing or blank reason, and a branch other than the one checked out. A refusal changes nothing. `stamp released <branch>` prints the recorded head, or nothing, and `stamp released <branch> --reason` the recorded reason, or nothing, read from the same place the head is. `/pre-merge` Phase 1 step 4 starts its review there only when that head carries the stamped tree, so a commit made between the stamp and the release is never skipped.
 
@@ -109,9 +164,9 @@ An id is never a bare `#N`. A `#N` names a GitHub issue or PR, and on a guest re
 | Replace the body | `gh issue edit <n> --body-file f` | `work edit W-n --body-file f` |
 | Comment | `gh issue comment <n> --body-file f` | `work comment W-n --body-file f` |
 | Record a decomposition | a `Decomposed into: #…` comment | `work set W-n decomposed_into W-2,W-3` |
-| Maturity, state, PR, PR mode, branch, reviewed SHA | labels, `gh issue close`, the PR body and its head branch | `work set W-n <maturity\|state\|pr\|pr_mode\|branch\|reviewed_sha> <value>` |
+| Maturity, state, PR, PR mode, branch, base, reviewed SHA | labels, `gh issue close`, the PR body, its head branch and its base branch | `work set W-n <maturity\|state\|pr\|pr_mode\|branch\|base\|reviewed_sha> <value>` |
 | Record a lesson | nothing; `/compound` skips it | `work lesson W-n <lesson-path>` (adds the path once; works on a closed item) |
-| Close | `gh issue close <n>` | `work close W-n [--superseded-by W-m]` |
+| Close | `gh issue close <n>`, with `--reason "not planned"` for a slice not built ([gh issue close](https://cli.github.com/manual/gh_issue_close)), which records the reason and, unlike `--not-planned`, still releases its dependents | `work close W-n [--superseded-by W-m \| --not-planned]` |
 | List | `gh issue list …` | `work list [--kind] [--parent W-n] [--branch <name>] [--unblocked] [--state open\|built\|closed\|all]` (ids, one per line; open by default, and `open` lists every item not closed, `built` among them) |
 | Read a branch's PR mode | nothing; Stamp only exists only on the `sidecar` stamp backend | `work pr-mode [W-n] [--branch <name>]` (prints `none W-n` or `pr`; an empty `<name>` reads no branch; read-only) |
 
@@ -123,11 +178,15 @@ Three rules differ from the GitHub side:
 
 A work item's `state` is `open`, `built`, or `closed`, and `work set` refuses anything else. `built` means the slice's commits are on its recorded `branch` and its PR has not merged: `/execute` Step 6 writes it after the slice's commit, and `/closeout` Step 3 moves it to `closed` at merge. Several slices can be built in order on one branch with one PR at the end, so `/pre-merge` Phase 2 records the branch's PR on every `built` slice of the branch, and `/closeout` closes every slice whose `pr` holds the merged PR.
 
-`work list --unblocked` prints items that are open and whose `blocked_by` ids are each closed, or built where their commits are. A `built` blocker is met when its recorded branch is the one checked out, or when that branch's tip is an ancestor of `HEAD` ([git merge-base --is-ancestor](https://git-scm.com/docs/git-merge-base)), as on a branch stacked on it. The tip is read from `refs/heads/<branch>`, then from `refs/remotes/origin/<branch>`, which stands in once the local branch is gone; no other remote is read. A `built` blocker with no recorded branch, or whose branch resolves to neither ref, still blocks. An id that does not exist counts as open.
+`work list --unblocked` prints items that are open and whose `blocked_by` ids are each closed, but not closed as not planned, or built where their commits are. A `built` blocker is met when its recorded branch is the one checked out, or when that branch's tip is an ancestor of `HEAD` ([git merge-base --is-ancestor](https://git-scm.com/docs/git-merge-base)), as on a branch stacked on it. The tip is read from `refs/heads/<branch>`, then from `refs/remotes/origin/<branch>`, which stands in once the local branch is gone; no other remote is read. A `built` blocker with no recorded branch, or whose branch resolves to neither ref, still blocks. An id that does not exist counts as open.
+
+A work item's `close_reason` is `not-planned` when the item was closed without being built: `work close W-n --not-planned` writes it, for a slice dropped in `/prd-to-issues`' rescope or deferred by the team. It closes the item, so it stops holding its PRD open, but a dependent that lists it in `blocked_by` stays blocked in `work list --unblocked` and `/execute` Step 0's gate, because the work it waits on does not exist. A later `work close` replaces it with its own reason, as it replaces a `superseded_by`, and any `work set W-n state` removes it. `work view` shows the field, `trace` prints `(not planned)` beside the item's state and `closed, not planned` for a neighbor, and `/closeout` Step 3 counts such a slice as closed when it reports the parent PRD and names it: `parent W-1: every slice is closed (not planned: W-3)`.
 
 A work item's `pr_mode` says whether its branch gets a PR of its own: `pr`, the default when the field is absent, or `none` for a branch that is stacked under another or stays local. `/pre-merge`'s **Stamp only** choice writes `none`, and Phase 2 then opens no PR for a branch with such an item. `work pr-mode [W-n] --branch <name>` is the one read of it, which Phase 2 and the menu after it both make: it prints `none W-n` when that item, or an item not closed on the branch, records `none`, and `pr` otherwise. It is a separate field because `pr` holds a PR or nothing. Stamp only exists only on the `sidecar` stamp backend: on `github` the stamp is in the PR body, so a branch with no PR has nowhere to keep one.
 
 A work item's `branch` is the branch it is being built on. `/execute` writes it when the slice starts and `/pre-merge` Phase 2 writes it again before the PR. `work list --branch <name>` prints the items on a branch, and it can print more than one: slices can share a long-lived branch, and a branch name is reused after a merge. A caller that needs one item checks that it got exactly one.
+
+A work item's `base` is the branch a stacked slice was branched from: a sibling slice's branch, not the repo's base. `/execute` Step 0 writes it when it branches the slice from that sibling, and `work set` refuses a name that does not resolve as `origin/<name>` or `<name>`. `base-ref` reads it, as [The base branch](#the-base-branch) says, from the items not closed whose `branch` is the one checked out: items that record different bases make it refuse and name each one, and an item it cannot parse is skipped. A recorded base stops applying once the parent slice is done: when every work item whose `branch` is that base is closed, `base-ref` skips it silently, even while the branch still resolves, and a base that no longer resolves, because its PR merged and the branch was pruned, is named on stderr and skipped. `work set W-n base ""` deletes the field; `work set` refuses a base on a PRD, or one that is the item's own `branch`. An item with no `base` was branched from the repo's base. `work view` shows the field and `trace` prints a `base` line; `work list`, `--unblocked`, a dependent's blockers, and the parent PRD's close offer do not read it.
 
 A work item's `lessons` lists the lessons it taught. `/compound` Phase 5's work-item block adds them with `work lesson`, and states when it records. A path inside the project's tree is stored relative to its top level, and any other path is stored absolute. The list format splits on commas, so a path with a comma, a space, or a bracket is refused.
 

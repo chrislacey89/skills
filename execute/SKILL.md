@@ -124,7 +124,7 @@ ST='{}'
 while IFS= read -r b; do
   [ -n "$b" ] || continue
   BJ="$(bash "$SC" work view "$b" --json)" || BJ=null
-  s="$(jq -r '.state // empty' <<<"$BJ")"
+  s="$(jq -r 'if .state == "closed" and .close_reason == "not-planned" then "not-planned" else .state // empty end' <<<"$BJ")"
   if [ "$s" = built ]; then
     # Met where its commits are: its branch is checked out, or that branch's tip
     # (refs/heads/<branch>, then refs/remotes/origin/<branch>) is an ancestor of HEAD.
@@ -144,7 +144,7 @@ Each verdict takes the action listed above, with these differences:
 - **`unknown`** — `work view` failed, or the item's `id`, `state`, `body`, `comments`, or `blocked_by` did not come back. Same rule: re-run once, never proceed on it.
 - **`closed [...]`** — the item's `state` is `closed`. The list names its `pr` field when one is recorded. Same rule: stop and name it.
 - **`undecomposed-prd`** — the item's `kind` is `prd` and `decomposed_into` is empty. The kind field decides, not the body's headings: a PRD whose body lacks the shaped-pitch headings is still undecomposed, and a slice never is (`work set` refuses `decomposed_into` on one). `/prd-to-issues` §8 writes that field, and `work set` replaces it on every write, so there is no "most recent comment" to pick.
-- **`blocked [...]`** — names each blocker id with its state. A blocker that cannot be read prints as `unreadable` and gates like an open one, the same rule `work list --unblocked` applies to an id that does not exist. A blocker that is `built` on this branch, or on a branch this one contains, is met, as `work list --unblocked` meets it: its commits are already under this slice. A `built` blocker anywhere else is named as `built` and gates, because its commits are not here to build on.
+- **`blocked [...]`** — names each blocker id with its state. A blocker that cannot be read prints as `unreadable` and gates like an open one, the same rule `work list --unblocked` applies to an id that does not exist. A blocker closed `--not-planned` prints as `not-planned` and gates, as it does in `work list --unblocked`: it was never built. A blocker that is `built` on this branch, or on a branch this one contains, is met, as `work list --unblocked` meets it: its commits are already under this slice. A `built` blocker anywhere else is named as `built` and gates, because its commits are not here to build on.
 - **`in-flight [...]`** — the item's `pr` field is set. A sidecar has no `closedByPullRequestsReferences`, so the field is the only signal, and it carries no branch to compare with the current one. When the PR it names is the one this branch opened, continue; otherwise the GraphQL rule applies.
 - **`takeable ever_wired=<k> comments=<m>`** — `ever_wired` counts every `blocked_by` id. Unlike on GitHub, `0` is a real empty list: `/prd-to-issues` writes `blocked_by` with the slice, so there is no pre-wiring repo for it to be confused with.
 
@@ -263,22 +263,50 @@ install = "pnpm install"
 - [ ] Session is inside the worktree — `pwd` reports the worktree path (not the project root) because this session was started there by the hand-off, or, in the fallback only, entered it with `EnterWorktree { path }`. In an AFK/headless run, this item instead means the `cd <absolute-worktree-path> &&` prefix is being applied to every Bash call
 - [ ] `$CLAUDE_PROJECT_DIR` scoping correct — if the project references this env var in scripts, verify it resolves to the worktree path, not the primary repo
 - [ ] **Local git hooks are installed and their manager is on `PATH`** — `ls "$(git rev-parse --git-dir)/hooks/" | grep -v '\.sample$'` lists something, and the manager the repo declares (`lefthook`, `husky`, `pre-commit`, …) resolves. Hooks live in `.git/hooks`, which is **per-worktree and untracked**, so a fresh worktree inherits none of them — and the failure is silent in the worst direction: every commit succeeds, and every guarantee the repo documents at commit time simply did not run. If the manager is absent, either install it (`lefthook install`) or record in the Step 6 review notes that local gates were inactive for this branch, so nobody reads a green local run as the merge gate
-- [ ] Classification marker absent — `.claude/.tdd-active`, `.claude/.tdd-skipped`, `.claude/.lfg-active`, and `.claude/.post-review-edit` do not exist in the worktree (fresh slate; Step 3 creates one)
-- [ ] **Post-review lock flags absent, or the lock is this branch's own** — `.claude/.fix-findings-active` does not exist, and `.claude/.review-stamped` does not exist unless the block below kept it. Both normally belong to the *previous* branch's review: `/pre-merge` Phase 4 writes the first, `/fix-findings` writes the second, and `/closeout` and `/fix-findings` respectively remove them at the end of that branch. A leaked `.review-stamped` refuses every implementation write on this slice before it starts; a leaked `.fix-findings-active` holds the lock open for the whole slice, which is the silent direction. Delete a `.fix-findings-active` you find, and run the block below for `.review-stamped`. One case is not a leak: a branch reviewed with **Stamp only** (`/pre-merge`'s handoff menu) is stamped in the sidecar and gets no PR, so the next slice built on it starts under that branch's own lock. The block keeps the lock when the sidecar's stamp names the checked-out branch, and removes it otherwise. A kept lock refuses this slice's edits until the human releases it with the `stamp release` command the block prints, which puts the reason on record and tells the next `/pre-merge` where its review starts. The block reads the lock from `$CLAUDE_PROJECT_DIR` as given, with no containment check, because the hook, `/pre-merge`'s writer and `stamp release` all name that folder, and a lock judged anywhere else is not the one the hook enforces. When `CLAUDE_PROJECT_DIR` does not contain this checkout, the lock this block keeps or removes is that other folder's, and the session-marker block below does not read the variable at all, since only `/execute` reads its marker
+- [ ] Classification marker absent — `.claude/.tdd-active`, `.claude/.tdd-skipped`, `.claude/.lfg-active`, and `.claude/.post-review-edit` do not exist in the worktree (fresh slate; Step 3 creates one), except a `.claude/.post-review-edit` naming the checked-out branch, a `stamp release` in progress ([Releasing the lock](references/state-backend.md#releasing-the-lock)): the block below leaves that one and removes one naming another branch
+
+```bash
+# Is a stamp release's record this branch's? Leaves it, or removes one another branch left.
+REL="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/.claude/.post-review-edit"
+B="$(git branch --show-current)"
+if [ -f "$REL" ]; then
+  if [ -n "$B" ] && grep -qxF -- "branch=$B" "$REL"; then
+    echo "release in progress: $REL names $B, so it is left for /pre-merge"
+  else
+    RB=$(sed -n 's/^branch=//p' "$REL"); [ -n "$RB" ] || RB="no branch"
+    HERE="${B:-a detached HEAD}"
+    rm -f "$REL" && echo "release record removed: it names $RB, not $HERE"
+  fi
+fi
+```
+
+- [ ] **Post-review lock flags absent, or the lock is this branch's own** — `.claude/.fix-findings-active` does not exist, and `.claude/.review-stamped` does not exist unless the block below kept it. Both normally belong to the *previous* branch's review: `/pre-merge` Phase 4 writes the first, `/fix-findings` writes the second, and `/closeout` and `/fix-findings` respectively remove them at the end of that branch. A leaked `.review-stamped` refuses every implementation write on this slice before it starts; a leaked `.fix-findings-active` holds the lock open for the whole slice, which is the silent direction. Delete a `.fix-findings-active` you find, and run the block below for `.review-stamped`. One case is not a leak: a branch reviewed with **Stamp only** (`/pre-merge`'s handoff menu) is stamped in the sidecar and gets no PR, so the next slice built on it starts under that branch's own lock. The block keeps the lock when the flag's `branch=` names the checked-out branch, or, for a flag whose `branch=` is missing (written before the flag carried it) or empty (stamped on a detached HEAD), when its `head=` is this checkout's `HEAD`, and removes it otherwise. A test on ancestry would keep such a flag on the base after a merge of the reviewed branch, and on every branch cut from there. It reads the flag and not the stamp, because both stamp backends write the flag the same way, and it prints who made the lock and when either way. A kept lock refuses this slice's edits until the human releases it with the `stamp release` command the block prints, which puts the reason on record and tells the next `/pre-merge` where its review starts. The block reads the lock from `$CLAUDE_PROJECT_DIR` as given, with no containment check, because the hook, `/pre-merge`'s writer and `stamp release` all name that folder, and a lock judged anywhere else is not the one the hook enforces. When `CLAUDE_PROJECT_DIR` does not contain this checkout, the lock this block keeps or removes is that other folder's, and the session-marker block below does not read the variable at all, since only `/execute` reads its marker
 
 ```bash
 # Is the review lock the hook reads this branch's own? Prints nothing when there is none.
-SC="<this skill's directory>/references/sidecar.sh"
 # The folder the classification hook reads, /pre-merge writes, and stamp release clears.
 FLAG="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/.claude/.review-stamped"
 B="$(git branch --show-current)"
-STAMP=""
-[ -z "$B" ] || STAMP="$(bash "$SC" stamp read "$B" 2>/dev/null)"
 if [ -f "$FLAG" ]; then
-  if [ -n "$STAMP" ]; then
-    echo "review lock kept: the sidecar's stamp names $B. To edit past it, the human runs: bash \"$SC\" stamp release $B --reason \"<why>\""
+  LB=$(sed -n 's/^branch=//p' "$FLAG"); LH=$(sed -n 's/^head=//p' "$FLAG")
+  BY=$(sed -n 's/^by=//p' "$FLAG"); AT=$(sed -n 's/^at=//p' "$FLAG")
+  WHO="made by session ${BY:-unknown} at ${AT:-unknown}"
+  OWN=""; HERE="${B:-a detached HEAD}"
+  RELEASE="To edit past it, the human runs: bash \"<this skill's directory>/references/sidecar.sh\" stamp release ${B:-<branch>} --reason \"<why>\""
+  if [ -n "$LB" ]; then
+    [ "$LB" = "$B" ] && OWN=yes
+  elif [ -n "$LH" ] && [ "$LH" = "$(git rev-parse HEAD 2>/dev/null)" ]; then
+    # No branch= line, or an empty one: only the reviewed head itself keeps it.
+    OWN=head
+  fi
+  if [ "$OWN" = yes ]; then
+    echo "review lock kept: it names $B ($WHO). $RELEASE"
+  elif [ "$OWN" = head ]; then
+    echo "review lock kept: it carries no branch, and its head is this checkout's HEAD ($WHO). $RELEASE"
+  elif [ -n "$LB" ]; then
+    rm -f "$FLAG" && echo "review lock removed: it names $LB ($WHO), not $HERE, so it was left over from another branch"
   else
-    rm -f "$FLAG" && echo "review lock removed: no sidecar stamp names this branch ($B), so it was left over from another branch"
+    rm -f "$FLAG" && echo "review lock removed: it carries no branch, and its head is not this checkout's HEAD ($WHO), so it was left over from an earlier review"
   fi
 fi
 ```
@@ -324,11 +352,15 @@ else
 fi
 B="$(git branch --show-current)"
 [ -z "$B" ] || bash "$SC" work set "$W" branch "$B"
+STACKED_ON="<the sibling slice branch this slice was branched from, else empty>"
+[ -z "$STACKED_ON" ] || bash "$SC" work set "$W" base "$STACKED_ON" || { echo "base not recorded on $W" >&2; exit 1; }
 ```
 
-The last two lines record the checked-out branch as the item's `branch` on every run of this block, not only the first, so an item whose start is already recorded still gets it and an item that moved to another branch is corrected. `sidecar.sh trace` and `work list --branch` read it. The field says where the item is being built, and it does not identify the item: several slices can share a branch, and a branch name is reused after a merge.
+The `branch` lines record the checked-out branch as the item's `branch` on every run of this block, not only the first, so an item whose start is already recorded still gets it and an item that moved to another branch is corrected. `sidecar.sh trace` and `work list --branch` read it. The field says where the item is being built, and it does not identify the item: several slices can share a branch, and a branch name is reused after a merge.
 
-On the `github` backend there is no work item to hold either field, and `range` reviews from the base.
+The `STACKED_ON` lines record the sibling branch as the item's `base` when this slice was branched from one (above). `sidecar.sh base-ref` then answers that branch on this one, so `/pre-merge`'s ranges and its PR target the sibling without anyone typing it in ([references/state-backend.md](references/state-backend.md) § Work items). Leave it empty for a slice branched from the repo's base, and on a later run, which keeps the base already recorded.
+
+On the `github` backend there is no work item to hold these fields, and `range` reviews from the base.
 
 **Ralph auto-detection gate.** Evaluate all three conditions:
 
@@ -355,7 +387,9 @@ GATE_TERMS=".claude/.review-stamped
 # Every `# gate: <name>` sentinel in the hook body, one name per line: a clause
 # that adds no path above, so GATE_TERMS cannot see it. scripts/test-lfg-marker.sh
 # section 10 pins this list against those sentinel lines.
-GATE_SENTINELS="project-scope"
+GATE_SENTINELS="project-scope
+ignored-paths
+skip-record"
 if [ ! -f "$HOOK" ]; then
   echo "hooks-absent"
 else
@@ -387,25 +421,32 @@ fi
 
 `GATE_TERMS` and `GATE_SENTINELS` are the whole of that claim. `scripts/test-lfg-marker.sh` section 7 pins `GATE_TERMS` against the hook's clause 1 and section 10 pins `GATE_SENTINELS` against the hook's sentinel lines, so a marker or a sentinel added to the hook and not to its list (or the reverse, for a sentinel) fails the suite in the commit that adds it. That replaces the rule this paragraph used to state in prose — *give the boundary its own term, in the commit that introduces it* — which chrislacey89/skills#370 read and did not follow, shipping `.claude/.lfg-active` with no distribution term and leaving it inert in every project installed before it (chrislacey89/skills#385). A distribution boundary that is neither a new path nor a new sentinel still has no mechanism: a change that should reach existing installs and adds neither is invisible to this gate, as the paragraph above says.
 
-**Guard resolver check.** `/git-guardrails-claude-code` installs `block-dangerous-git.sh` with a copy of `sidecar.sh` beside it, and the guard reads a sidecar review stamp through that copy. The copy updates only when someone re-runs that skill, so a guard installed before the resolver existed has none, and one whose copy has fallen behind the stamp format finds no stamp. Both fail open: the merge goes through unchecked, on exactly the guest repos whose PR body never carries a stamp. This check compares the project's copy with this skill's bundled one.
+**Guard resolver check.** `/git-guardrails-claude-code` installs `block-dangerous-git.sh` with a copy of `sidecar.sh` beside it, and the guard reads a sidecar review stamp through that copy. The copy updates only when someone re-runs that skill, so a guard installed before the resolver existed has none, and one whose copy has fallen behind the stamp format finds no stamp. Both fail open: the merge goes through unchecked, on exactly the guest repos whose PR body never carries a stamp. The guard script changes on its own too, and an install older than the pack's lacks the refusals added since. This check compares both of the project's files with this skill's bundled copies and names any that differ on stderr.
 
 ```bash
 GUARD_DIR="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/.claude/hooks"
 BUNDLED="<this skill's directory>/references/sidecar.sh"
+BUNDLED_GUARD="<this skill's directory>/references/block-dangerous-git.sh"
 if [ ! -f "$GUARD_DIR/block-dangerous-git.sh" ]; then
   echo "guard-absent"
-elif cmp -s "$BUNDLED" "$GUARD_DIR/sidecar.sh"; then
-  echo "guard-sidecar-current"
 else
-  echo "guard-sidecar-stale"
+  stale=""
+  cmp -s "$BUNDLED" "$GUARD_DIR/sidecar.sh" || stale="$stale sidecar.sh"
+  cmp -s "$BUNDLED_GUARD" "$GUARD_DIR/block-dangerous-git.sh" || stale="$stale block-dangerous-git.sh"
+  if [ -z "$stale" ]; then
+    echo "guard-current"
+  else
+    echo "guard-stale"
+    echo "stale:$stale" >&2
+  fi
 fi
 ```
 
-`guard-sidecar-stale` means tell the user and offer to re-run `/git-guardrails-claude-code` at project scope, which copies the pair afresh; in an AFK iteration, record it in the Step 6 review notes instead. It does not hold Step 1. `guard-absent` and `guard-sidecar-current` proceed. A guard installed at global scope is not inspected here. `scripts/test-git-guardrails.sh` runs this block against all three cases.
+`guard-stale` means tell the user which file differs and offer to re-run `/git-guardrails-claude-code` at project scope, which copies the pair afresh; in an AFK iteration, record it in the Step 6 review notes instead. A guard the user edited locally reports stale too, and the re-run replaces the installed script, local edits included, so it is theirs to decline. It does not hold Step 1. `guard-absent` and `guard-current` proceed. A guard installed at global scope is not inspected here. `scripts/test-git-guardrails.sh` runs this block against each case.
 
-**TDD classification gate.** Step 3 requires classifying the work before writing any code. `/tdd` creates `.claude/.tdd-active` with a `!` command the harness runs when the skill loads, without the model, except in auto mode for a command that would need approval, where the skill loads with an instruction for the model to run it instead ([Claude Code skills docs](https://code.claude.com/docs/en/skills)), so count the marker as created once its `TDD marker created` line has printed; visual frontend creates `.claude/.tdd-skipped`; `/lfg` creates `.claude/.lfg-active`; `sidecar.sh stamp release` creates `.claude/.post-review-edit`. A PreToolUse hook blocks all `.ts` file writes unless one of these markers exists. Step 6 removes every one of them after commit.
+**TDD classification gate.** Step 3 requires classifying the work before writing any code. `/tdd` creates `.claude/.tdd-active` with a `!` command the harness runs when the skill loads, without the model, except in auto mode for a command that would need approval, where the skill loads with an instruction for the model to run it instead ([Claude Code skills docs](https://code.claude.com/docs/en/skills)), so count the marker as created once its `TDD marker created` line has printed; visual frontend creates `.claude/.tdd-skipped`; `/lfg` creates `.claude/.lfg-active`; `sidecar.sh stamp release` creates `.claude/.post-review-edit`. A PreToolUse hook blocks all `.ts` file writes unless one of these markers exists, the skip marker only while its record holds, as `/init-pipeline` § 2 states. Step 6 removes every one of them after commit.
 
-**Trivial-task exception.** A single-commit cleanup unrelated to active feature work may skip classification by creating `.claude/.tdd-skipped` directly. The four conditions that all have to hold, and what to do when one does not, are stated once in [references/trivial-task-rule.md](references/trivial-task-rule.md).
+**Trivial-task exception.** A single-commit cleanup unrelated to active feature work may skip classification by writing `.claude/.tdd-skipped` with the block in the rule below. The four conditions that all have to hold, and what to do when one does not, are stated once in [references/trivial-task-rule.md](references/trivial-task-rule.md).
 
 **Assumptions validation gate.** If the task is a GitHub issue with an "Assumptions from Parent PRD" section, spend 60 seconds checking each listed assumption against current reality before proceeding. For each:
 
@@ -647,9 +688,15 @@ Before implementing, check the project's stack and load relevant best practices.
 
 - [ ] **Backend code** → invoke `/tdd` now (creates `.claude/.tdd-active`)
 - [ ] **Behavior-heavy frontend** (reducers, state machines, validation, accessibility, interaction regressions) → invoke `/tdd` now (creates `.claude/.tdd-active`)
-- [ ] **Visual/layout/styling/copy frontend** → run: `mkdir -p .claude && touch .claude/.tdd-skipped`
+- [ ] **Visual/layout/styling/copy frontend** → write the skip marker with the block below, with `REASON` filled in
 
-A PreToolUse hook blocks all `.ts` file writes unless one of these markers exists. Do not write implementation code until you have classified the work.
+```bash
+ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
+REASON="<one line: why this work is visual, layout, styling, or copy only>"
+mkdir -p "$ROOT/.claude" && printf 'reason=%s\nat=%s\nbranch=%s\nhead=%s\n' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git -C "$ROOT" branch --show-current)" "$(git -C "$ROOT" rev-parse -q --verify HEAD)" > "$ROOT/.claude/.tdd-skipped"
+```
+
+A PreToolUse hook blocks all `.ts` file writes unless one of these markers exists, the skip marker only while its record holds, as `/init-pipeline` § 2 states. Do not write implementation code until you have classified the work.
 
 If `/tdd` is not available, follow this minimum discipline:
 
@@ -980,10 +1027,20 @@ Wait for the user to review and confirm. Items they flag as needing a fix go und
 
 All commits should already be done by this point. This step handles post-implementation cleanup and the transition to `/pre-merge`. It removes only the classification markers — it deliberately does **not** tear down the worktree or branch. That is `/closeout`'s job at the pipeline tail, after the PR merges; removing the worktree here would destroy the branch before it is reviewed and merged.
 
-Remove the classification markers:
+Remove the classification markers. The block prints the skip marker's record first: put its `reason=` and every `wrote=` path in the Review Notes below, under **Verification skipped, and why**. A `stamp release` record is moved aside, not deleted ([Releasing the lock](references/state-backend.md#releasing-the-lock)).
 
 ```bash
-rm -f "$CLAUDE_PROJECT_DIR/.claude/.tdd-active" "$CLAUDE_PROJECT_DIR/.claude/.tdd-skipped" "$CLAUDE_PROJECT_DIR/.claude/.lfg-active" "$CLAUDE_PROJECT_DIR/.claude/.post-review-edit"
+ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
+[ ! -f "$ROOT/.claude/.tdd-skipped" ] || cat "$ROOT/.claude/.tdd-skipped"
+if [ -f "$ROOT/.claude/.post-review-edit" ]; then
+  mv -f "$ROOT/.claude/.post-review-edit" "$ROOT/.claude/.release-pending"
+  git -C "$ROOT" check-ignore -q -- .claude/.release-pending; IGN=$?   # 0 ignored, 1 not ignored, 128 not in this repository
+  if [ "$IGN" -eq 1 ]; then
+    EXCL="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+    mkdir -p "$(dirname "$EXCL")" && printf '%s\n' '.claude/.release-pending' >> "$EXCL" && echo "release record: ignored in $EXCL"
+  fi
+fi
+rm -f "$ROOT/.claude/.tdd-active" "$ROOT/.claude/.tdd-skipped" "$ROOT/.claude/.lfg-active" "$ROOT/.claude/.post-review-edit"
 ```
 
 Remove Step 0's session marker when it is this session's. One another session wrote is left: that session took the slice over.
@@ -1043,8 +1100,10 @@ Hand it to the reviewer instead, as a `## Review Notes` block. Where the block i
 **Name the version whenever the repo pins the tool, and say whether local gates ran.** A bare "lint clean" is a claim about *whichever* binary happened to be on `PATH`, and linters disagree across releases in both directions — so the reviewer cannot tell whether it describes the merge gate or a different instrument. Two lines close it: give the version beside any pinned tool's row, and state once whether the repo's own pre-commit/pre-push hooks were active for this branch. A branch whose hooks never ran is not disqualified; it is *differently evidenced*, and the reviewer needs to know which they are reading.
 
 **Verification skipped, and why**
+- `/tdd` — skipped under the skip marker: `reason=header spacing only`; it let through `src/components/Header.tsx`.
 - Tier 2.7 — not applicable: test runtime and deploy runtime are both Node 22.
 - Tier 2.5 dev-server boot — skipped, no Postgres available in this environment.
+- RED not observed for `rejects an expired token` — the test runner could not start while it was written, and was not back by handoff.
 
 **Scope absorbed under the Consumes gate**
 - #41 declared `ReportSchema` as a Zod schema; the tree had a plain object. Added the schema here; correction comment filed on #41.

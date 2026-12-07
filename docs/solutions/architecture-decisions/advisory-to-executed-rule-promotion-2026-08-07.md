@@ -119,6 +119,12 @@ Three complications dissolved rather than needing answers, which is the usual si
 
 **Revisable:** Yes — that is the point. #190 states what data would justify the acting half, and the ledger this change ships is the instrument that produces it.
 
+## Update (2026-12-02): `--rounds` adds the acting half behind a flag
+
+`/fix-findings` § Unattended rounds adds an opt-in `--rounds` mode. After a human reads a `/pre-merge` author-mode review and names round 1's findings, the fix round, the re-review, and further rounds up to the cap run without asking; rounds 2 and 3 fix only the Concerns a re-review raised that `/pre-merge` Phase 4's check found supported by the tree. The human must type the flag, a menu never offers it, the cap is three fix rounds counted from the branch's own record, and the mode never merges, never stamps except through `/pre-merge`, and never re-fixes a `survived` verdict.
+
+It was added before the evidence the Key Decision above asks for, by the owner's decision. The Key Decision is departed from in this one instance and not withdrawn: the rejected alternative "ship both behind a feature flag" is what this mode is. Issue #190 is closed as not planned, so no open issue owns the count. The `## Fix Round Outcomes` rows `/pre-merge` records after each round, whose `Chosen by` cell separates a fix the rule chose from one the human named, are where a later count would read.
+
 ## Related
 
 - PR #491 / issue #488 — Instance 3. Its two `/fix-findings` rounds show both directions of the matcher defect.

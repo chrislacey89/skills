@@ -464,11 +464,12 @@ nothing in this phase moves the freeze or the submit-by time.
    unless a classification marker exists, so a rung that is visual, layout,
    styling, or copy only, and so does not go through `/tdd`, first creates
    the skip marker at the project root, where the hook looks, not in the
-   current directory:
+   current directory, with `REASON` filled in:
 
    ```bash
    ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
-   mkdir -p "$ROOT/.claude" && touch "$ROOT/.claude/.tdd-skipped"
+   REASON="<one line: why this rung is visual, layout, styling, or copy only>"
+   mkdir -p "$ROOT/.claude" && printf 'reason=%s\nat=%s\nbranch=%s\nhead=%s\n' "$REASON" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(git -C "$ROOT" branch --show-current)" "$(git -C "$ROOT" rev-parse -q --verify HEAD)" > "$ROOT/.claude/.tdd-skipped"
    ```
 3. Run the tests, commit, and push. Then watch every CI run for the pushed
    commit until each finishes ([`gh run watch`](https://cli.github.com/manual/gh_run_watch)).
@@ -511,10 +512,22 @@ nothing in this phase moves the freeze or the submit-by time.
    step 2 to fix it, and repeat this step. Do not tick the rung yet (step 6
    does). Once every run is green, remove the rung's classification marker, as
    `/execute` Step 6 does, so the next rung classifies afresh and the gate
-   stays closed between rungs:
+   stays closed between rungs. The block prints the skip marker's record
+   first: put its `reason=` and each `wrote=` path in the rung's
+   `DECISIONS.md` entry (step 5). A `stamp release` record is moved aside, as
+   `/execute` Step 6 moves it, not deleted:
 
    ```bash
    ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
+   [ ! -f "$ROOT/.claude/.tdd-skipped" ] || cat "$ROOT/.claude/.tdd-skipped"
+   if [ -f "$ROOT/.claude/.post-review-edit" ]; then
+     mv -f "$ROOT/.claude/.post-review-edit" "$ROOT/.claude/.release-pending"
+     git -C "$ROOT" check-ignore -q -- .claude/.release-pending; IGN=$?   # 0 ignored, 1 not ignored, 128 not in this repository
+     if [ "$IGN" -eq 1 ]; then
+       EXCL="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+       mkdir -p "$(dirname "$EXCL")" && printf '%s\n' '.claude/.release-pending' >> "$EXCL" && echo "release record: ignored in $EXCL"
+     fi
+   fi
    rm -f "$ROOT/.claude/.tdd-active" "$ROOT/.claude/.tdd-skipped" "$ROOT/.claude/.lfg-active" "$ROOT/.claude/.post-review-edit"
    ```
 4. Deploy the green commit to the deploy target, or confirm CI's deploy

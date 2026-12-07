@@ -28,17 +28,28 @@
 #   3. A detector: no scanned line contains two or more of the kinds section's
 #      bullets as case-insensitive fixed strings.
 #
-#   4. Step 1's footprint block (#804), run as written under bash and zsh on
-#      planted fixes inside and outside their findings. A block that moves
-#      below Step 1, past the breaker, is not found and fails the suite.
+#   4. Step 1's footprint check (#804): the one-line call of
+#      fix-findings/scripts/footprint.sh that Step 1 carries, run as written
+#      under bash and zsh on planted fixes inside and outside their findings.
+#      A call that moves below Step 1, past the breaker, is not found and
+#      fails the suite, and so does a Step 1 that carries the mechanics again.
 #   5. Step 1's supplied-text block (#805), run as written under bash and zsh:
 #      a fix passes only as the parent file with that one sentence replaced.
+#   6. The fixer's numbered brief in Step 1, item by item: each rule that
+#      bounds what a fixer may do is still in the item that states it. Item 4
+#      allows only constructs the repo already uses (#829 is one fix round
+#      that added a check its finding never asked for). Item 5 rules out
+#      `git stash`: refs/stash is not a per-worktree ref, so a pop can apply
+#      another worktree's entry (#334 left push and pop allowed in the guard).
+#      Item 6 commits through the repo's hooks and reports a refused commit as
+#      `blocked` (#803; /pre-merge leaves lint and tests to the hooks).
 #
 # NOT PINNED: the number of kinds. A count here would be a second statement of
 # the list.
 #
 # HELD BY REVIEW, NOT BY THIS SUITE: whether a fixer refrains from rewording,
-# whether the controller runs the word-diff check and reverts, whether a
+# whether a fixer obeys the rules section 8 finds in its brief, whether the
+# controller runs the word-diff check and reverts, whether a
 # reviewer applies the Suggestion cap, and a restatement of the list in other
 # words. Each is a property of what prose instructs or means, which a string
 # comparison cannot decide — see
@@ -646,18 +657,33 @@ else
 fi
 
 # ============================================================================
-section "6. The controller's footprint check, as written, under bash and zsh (#804)"
+section "6. The controller's footprint check, called as Step 1 writes it, under bash and zsh (#804)"
 # ============================================================================
 
 # FOOTPRINT_CHECK_HEAD is the first line of the fenced block this section runs.
+# The check's mechanics live in fix-findings/scripts/footprint.sh, and Step 1
+# carries only the one-line call. The call is what a controller copies, so it
+# is what runs here, under each shell, with its placeholders bound.
 FOOTPRINT_CHECK_HEAD="# Did this fix stay inside what its finding named?"
+footprint_script="$repo_root/fix-findings/scripts/footprint.sh"
+[ -f "$footprint_script" ] || fatal "not found: $footprint_script"
 footprint_block="$(extract_step1_block "$fix_findings_skill" "$FOOTPRINT_CHECK_HEAD")"
 [ -n "$footprint_block" ] || fatal "no \`\`\`bash block starting '$FOOTPRINT_CHECK_HEAD' found in Step 1 of $fix_findings_skill, above the breaker"
-footprint_sha_ph='FIX_SHA="<the SHA the fixer reported>"'
-footprint_named_ph='NAMED="<each path the finding names, one per line>"'
-for placeholder in "$footprint_sha_ph" "$footprint_named_ph"; do
-    grep -qxF -- "$placeholder" <<< "$footprint_block" || fatal "the footprint check no longer binds its input as: $placeholder"
+footprint_call="$(grep -vE '^[[:space:]]*(#|$)' <<< "$footprint_block" || true)"
+footprint_dir_ph="<this skill's directory>"
+footprint_sha_ph="<the SHA the fixer reported>"
+footprint_named_ph='"<first path the finding names>" "<each further path, as its own quoted argument>"'
+if [ "$(grep -c . <<< "$footprint_call")" -eq 1 ] && grep -qF -- "\"$footprint_dir_ph/scripts/footprint.sh\"" <<< "$footprint_call"; then
+    ok "Step 1 calls scripts/footprint.sh in one line and carries none of its mechanics"
+else
+    bad "Step 1's footprint block is not one call of scripts/footprint.sh" "$footprint_call"
+fi
+for placeholder in "$footprint_dir_ph" "\"$footprint_sha_ph\"" "$footprint_named_ph"; do
+    grep -qF -- "$placeholder" <<< "$footprint_call" || fatal "the footprint call no longer binds its input as: $placeholder"
 done
+
+# sq <text> — <text> as one single-quoted word, for bash and zsh alike.
+sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
 BLOCKED_LINE="footprint: blocked: needs decision"
 INSIDE_LINE="footprint: inside"
@@ -668,30 +694,42 @@ if grep -qxF -- "$blocked_token" <<< "$real_tokens"; then
 else
     bad "the Step 3 report block prints no '$blocked_token'" "tokens: $(printf '%s' "$real_tokens" | tr '\n' '|')"
 fi
+# The human's yes to the wider change is its own after-state, printed with the
+# outside paths, so the /pre-merge re-run can read the decision.
+WIDENED_STEM="widened by human:"
+if grep -q "^$WIDENED_STEM ." <<< "$real_tokens"; then
+    ok "the Step 3 report block prints '$WIDENED_STEM' followed by the outside paths"
+else
+    bad "the Step 3 report block prints no '$WIDENED_STEM <paths>' after-state" "tokens: $(printf '%s' "$real_tokens" | tr '\n' '|')"
+fi
 
 shells=("$BASH")
 if command -v zsh >/dev/null 2>&1; then
     shells+=("zsh")
 elif [ -n "${CI:-}" ]; then
-    bad "zsh arm: zsh is not on PATH and CI is set, so the footprint block was not run under zsh"
+    bad "zsh arm: zsh is not on PATH and CI is set, so the footprint call was not run under zsh"
 else
-    printf '  SKIP zsh arm: zsh is not on PATH, so the footprint block was not run under zsh\n'
+    printf '  SKIP zsh arm: zsh is not on PATH, so the footprint call was not run under zsh\n'
 fi
 
 fp_base="$fixture/footprint-base"
 git init -q "$fp_base"
-mkdir -p "$fp_base/src" "$fp_base/tests" "$fp_base/db/migrations"
-for f in "src/guard.ts" "src/other.ts" "src/two words.ts" "src/café.ts" "tests/guard.test.ts" "package.json" "pnpm-lock.yaml" "schema.sql" "db/migrations/001_init.sql"; do
+mkdir -p "$fp_base/src" "$fp_base/tests/helpers" "$fp_base/db/migrations"
+for f in "src/guard.ts" "src/other.ts" "src/two words.ts" "src/café.ts" "src/guard.spec.ts" "tests/guard.test.ts" "tests/helpers/setup.ts" "tests/data.csv" "package.json" "pnpm-lock.yaml" "schema.sql" "db/migrations/001_init.sql"; do
     printf 'before\n' > "$fp_base/$f"
 done
 git -C "$fp_base" add -A
 git -C "$fp_base" commit -q -m "footprint base"
 
 # footprint_case <shell> <expected line, or "abort"> <label> <named paths> <path written by the fix>...
-# A leading "-" deletes the path. "abort" makes one more commit after the fix,
-# so the fix is no longer HEAD.
+# A leading "-" deletes the path. A leading "+" appends a line to it and
+# removes none. A leading "%" rewrites it as a binary file. Any other path is
+# rewritten, which removes its one line. "abort" makes one more commit after
+# the fix, so the fix is no longer HEAD. When FP_ALSO is set, the block's
+# output must also hold that exact line.
+FP_ALSO=
 footprint_case() {
-    local sh="$1" want="$2" label="$3" named="$4" work f sha script out rc=0
+    local sh="$1" want="$2" label="$3" named="$4" work f sha script out args rc=0
     shift 4
     work="$(mktemp -d "$fixture/fp.XXXXXX")"
     git clone -q "$fp_base" "$work/repo"
@@ -699,6 +737,12 @@ footprint_case() {
     for f in "$@"; do
         if [ "${f#-}" != "$f" ]; then
             git -C "$work" rm -q -- "${f#-}"
+        elif [ "${f#+}" != "$f" ]; then
+            printf 'added\n' >> "$work/${f#+}"
+            git -C "$work" add -- "${f#+}"
+        elif [ "${f#%}" != "$f" ]; then
+            printf 'bin\000ary\n' > "$work/${f#%}"
+            git -C "$work" add -- "${f#%}"
         else
             mkdir -p "$(dirname "$work/$f")"
             printf 'after\n' > "$work/$f"
@@ -711,8 +755,11 @@ footprint_case() {
         printf 'later\n' > "$work/src/guard.ts"
         git -C "$work" commit -q -am later
     fi
-    script="${footprint_block/"$footprint_sha_ph"/FIX_SHA=$sha}"
-    script="${script/"$footprint_named_ph"/NAMED=\"$named\"}"
+    args=
+    while IFS= read -r f; do args="$args $(sq "$f")"; done <<< "$named"
+    script="${footprint_call/"$footprint_dir_ph"/$repo_root/fix-findings}"
+    script="${script/"$footprint_sha_ph"/$sha}"
+    script="${script/"$footprint_named_ph"/$args}"
     if [ "$sh" = zsh ]; then
         out="$(cd "$work" && zsh -f -c "$script" 2>/dev/null)" || rc=$?
     else
@@ -721,7 +768,8 @@ footprint_case() {
     label="${sh##*/}: $label"
     if [ "$want" = abort ]; then
         if [ "$rc" -ne 0 ] && ! grep -q '^footprint: ' <<< "$out"; then ok "$label"; else bad "$label" "exit=$rc: $out"; fi
-    elif [ "$rc" -eq 0 ] && grep -qxF -- "$want" <<< "$out" && grep -qE 'files? changed' <<< "$out"; then
+    elif [ "$rc" -eq 0 ] && grep -qxF -- "$want" <<< "$out" && grep -qE 'files? changed' <<< "$out" \
+        && { [ -z "$FP_ALSO" ] || grep -qxF -- "$FP_ALSO" <<< "$out"; }; then
         ok "$label"
     else
         bad "$label" "exit=$rc: $out"
@@ -731,6 +779,10 @@ footprint_case() {
 for sh in "${shells[@]}"; do
     footprint_case "$sh" "$INSIDE_LINE" "a fix to the one named file is inside" "src/guard.ts" src/guard.ts
     footprint_case "$sh" "$INSIDE_LINE" "a test file added for the fix is inside" "src/guard.ts" src/guard.ts tests/regression.test.ts
+    # tests/regression.test.ts matches both of TEST_FILE's readings, so each
+    # reading gets a new file that only it admits.
+    footprint_case "$sh" "$INSIDE_LINE" "a new plain-named file under a test directory is inside" "src/guard.ts" src/guard.ts tests/helpers/factory.ts
+    footprint_case "$sh" "$INSIDE_LINE" "a new test-named file outside any test directory is inside" "src/guard.ts" src/guard.ts src/regression.spec.ts
     footprint_case "$sh" "$INSIDE_LINE" "two named paths, one with a space and one not ASCII, are inside" $'src/two words.ts\nsrc/café.ts' "src/two words.ts" "src/café.ts"
     footprint_case "$sh" "$INSIDE_LINE" "deleting a named path is inside" "src/other.ts" -src/other.ts
     footprint_case "$sh" "$BLOCKED_LINE" "a second path the finding did not name is outside" "src/guard.ts" src/guard.ts src/other.ts
@@ -744,6 +796,22 @@ for sh in "${shells[@]}"; do
     footprint_case "$sh" "$BLOCKED_LINE" "a named migration is outside" "db/migrations/001_init.sql" db/migrations/001_init.sql
     footprint_case "$sh" "$BLOCKED_LINE" "a new migration is outside, even under a test directory" "src/guard.ts" src/guard.ts tests/migrations/002_add.sql
     footprint_case "$sh" abort "a fix that is no longer HEAD gets no verdict" "src/guard.ts" src/guard.ts
+    # A test added to an existing test file the finding did not name (#804's
+    # follow-up): inside when the fix removes no line from it, outside when it
+    # removes or rewrites one, or cannot be counted.
+    footprint_case "$sh" "$INSIDE_LINE" "tests appended to an unnamed existing test file are inside" "src/guard.ts" src/guard.ts +tests/guard.test.ts
+    footprint_case "$sh" "$BLOCKED_LINE" "a line appended to an unnamed non-test file is outside" "src/guard.ts" src/guard.ts +src/other.ts
+    # An existing file is read by its NAME: a test directory alone does not
+    # make a helper or a data file a test. tests/guard.test.ts above matches
+    # both the directory and the name, so it cannot tell the two readings apart.
+    footprint_case "$sh" "$BLOCKED_LINE" "a line appended to an unnamed helper under a test directory is outside" "src/guard.ts" src/guard.ts +tests/helpers/setup.ts
+    footprint_case "$sh" "$BLOCKED_LINE" "a line appended to an unnamed data file under a test directory is outside" "src/guard.ts" src/guard.ts +tests/data.csv
+    footprint_case "$sh" "$INSIDE_LINE" "tests appended to an unnamed test-named file outside a test directory are inside" "src/guard.ts" src/guard.ts +src/guard.spec.ts
+    FP_ALSO="  existing test changed, not only added to: tests/guard.test.ts"
+    footprint_case "$sh" "$BLOCKED_LINE" "an unnamed existing test file with a removed line is outside, under its own label" "src/guard.ts" src/guard.ts tests/guard.test.ts
+    footprint_case "$sh" "$BLOCKED_LINE" "an unnamed existing test file rewritten as binary is outside" "src/guard.ts" src/guard.ts %tests/guard.test.ts
+    FP_ALSO=
+    footprint_case "$sh" "$INSIDE_LINE" "a named existing test file with a removed line is inside" "tests/guard.test.ts" tests/guard.test.ts
 done
 
 # ============================================================================
@@ -831,6 +899,57 @@ for sh in "${shells[@]}"; do
     supplied_case "$sh" abort "an old sentence the parent holds twice gets no verdict" \
         "One two. One two." "Three four. One two." "One two." "Three four."
 done
+
+# ============================================================================
+section "8. The fixer's brief: the rules each numbered item carries"
+# ============================================================================
+
+# BRIEF_HEAD is the line that opens the fixer's numbered instructions in Step 1.
+BRIEF_HEAD="The fixer's instructions, in order:"
+grep -qxF -- "$BRIEF_HEAD" "$fix_findings_skill" || fatal "no line '$BRIEF_HEAD' in $fix_findings_skill"
+
+# extract_brief_item <file> <n> — the text of item <n> of the fixer's numbered
+# instructions, from its "<n>. " line to the next item, the fixer's report, or
+# Step 2, fenced blocks included.
+extract_brief_item() {
+    awk -v head="$BRIEF_HEAD" -v n="$2" '
+        /^### Step 2\./ { exit }
+        $(0) == head { inbrief = 1; next }
+        !inbrief { next }
+        /^The fixer reports back:/ { exit }
+        $(0) ~ "^" (n + 1) "\\. " { exit }
+        $(0) ~ "^" n "\\. " { taking = 1 }
+        taking { print }
+    ' "$1"
+}
+
+# brief_item_has <n> <label> <fixed string>... — every string is in item <n>.
+# With BRIEF_LEAD set, only the item's text above its first fenced block counts.
+BRIEF_LEAD=
+brief_item_has() {
+    local n="$1" label="$2" text s missing=
+    shift 2
+    text="$(extract_brief_item "$fix_findings_skill" "$n")"
+    if [ -n "$BRIEF_LEAD" ]; then text="$(printf '%s\n' "$text" | awk '/^ *```/ { exit } { print }')"; fi
+    [ -n "$text" ] || fatal "item $n of the fixer's brief not found in $fix_findings_skill"
+    text="$(printf '%s\n' "$text" | tr '\n' ' ' | tr -s ' ')"
+    for s in "$@"; do
+        grep -qF -- "$s" <<< "$text" || missing="$missing [$s]"
+    done
+    if [ -z "$missing" ]; then ok "$label"; else bad "$label" "item $n lacks:$missing"; fi
+}
+
+brief_item_has 4 "item 4 bounds the fix by kind: existing constructs only, every other site of a changed literal listed, blocked otherwise" \
+    "constructs that already appear in the repo" "its finding did not ask for" "literal limit or contract value" "needs a new construct"
+brief_item_has 5 "item 5 rules out the stash, which every worktree of the repo shares, and names the git archive copy instead" \
+    "\`git stash\`" "\`git archive\`"
+# Item 6's own commit, above the fixup blocks: a refused commit has an outcome
+# there, and the fold trial's "Report any nonzero exit as \`blocked\`" below
+# it does not count for it.
+BRIEF_LEAD=1
+brief_item_has 6 "item 6 commits through the hooks, and a refused commit is reported blocked" \
+    "\`--no-verify\`" "\`blocked\`"
+BRIEF_LEAD=
 
 # ============================================================================
 

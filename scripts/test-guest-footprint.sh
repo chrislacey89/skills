@@ -89,7 +89,7 @@ block() {
 section "the markers"
 
 # The pack's PR headings: every heading in /pre-merge's github-backend body
-# templates, plus the three blocks it writes into a PR body on that backend,
+# templates, plus the four blocks it writes into a PR body on that backend,
 # each of which must still be named in /pre-merge's text.
 headings="$(awk '
     /^\*\*PR body template/ { t = 1; next }
@@ -97,7 +97,7 @@ headings="$(awk '
     on && /^```$/ { on = 0; t = 0; next }
     on && /^## / { print }
 ' "$PM" | LC_ALL=C sort -u)"
-for h in '## Review Currency' '## Review Disposition Ledger' '## Review Notes'; do
+for h in '## Review Currency' '## Review Disposition Ledger' '## Review Notes' '## Fix Round Outcomes'; do
     check "/pre-merge still names the '$h' block" 1 "$(grep -cF -- "$h" "$PM" | awk '{print ($1 > 0)}')"
     headings="$headings
 $h"

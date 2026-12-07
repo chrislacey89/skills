@@ -223,6 +223,21 @@ assert_blocked_form 'git branch -D feature'            'short combined force-del
 assert_blocked_form 'git branch -d -f feature'         'force after delete'
 assert_blocked_form 'git branch --force --delete feat' 'long forms, reversed order'
 
+# The refusal stays, and names the route that exists for a merged branch:
+# /closeout Step 6's prune block deletes it on proof (#809). Read from the
+# guard's own stderr, for every spelling, and absent from other refusals.
+guard_says() { jq -nc --arg c "$1" '{tool_input: {command: $c}}' | { bash "$script" >/dev/null; } 2>&1; }
+for form in 'git branch -D feature' 'git branch -d -f feature' 'git branch --force --delete feat'; do
+    case "$(guard_says "$form")" in
+        *"/closeout Step 6"*"prune"*) assert_eq named named "the refusal for '$form' names /closeout Step 6's prune" ;;
+        *) assert_eq named "$(guard_says "$form")" "the refusal for '$form' names /closeout Step 6's prune" ;;
+    esac
+done
+case "$(guard_says 'git push -f origin main')" in
+    *"/closeout"*) assert_eq absent named "a force-push refusal does not name the prune" ;;
+    *) assert_eq absent absent "a force-push refusal does not name the prune" ;;
+esac
+
 # The `--` separator is the canonical form in many workflows and is exactly as
 # destructive as the form without it.
 assert_blocked_form 'git checkout -- .'                'pathspec after the -- separator'
@@ -432,6 +447,41 @@ section "the deliberate over-block is pinned, not accidental"
 # asserted here rather than left to be rediscovered as a bug.
 assert_verdict "$BLOCKED" "grep -r 'git push --force' docs/" \
     'the dangerous string as search text (accepted over-block: quotes are stripped)'
+
+# The git rules read heredoc bodies too (#334), because a heredoc can be code:
+# `bash <<'S'` runs its body. So a commit message whose text names a forbidden
+# command is refused, the accepted over-block beside the one above. What the
+# refusal says is the difference: a line inside heredoc data gets a sentence
+# saying so and naming the file route, `git commit -F <file>`, while a refusal
+# outside a heredoc keeps its message. Nothing refused here becomes allowed.
+heredoc_text=$'git commit -F - <<\'MSG\'\nDocument the guard: it refuses\ngit push --force and git reset --hard.\nMSG'
+heredoc_code=$'bash <<\'S\'\ngit push --force origin main\nS'
+assert_verdict "$BLOCKED" "$heredoc_text" 'a commit message naming a force push, in a heredoc (accepted over-block)'
+assert_verdict "$BLOCKED" "$heredoc_code" 'a heredoc whose body runs a force push'
+# coverage: two command payloads, not subject files: the text case and the code case above.
+for payload in "$heredoc_text" "$heredoc_code"; do
+    case "$(guard_says "$payload")" in
+        *heredoc*"git commit -F <file>"*) assert_eq named named "the refusal of '${payload%%$'\n'*}' says the match is heredoc data and names the file route" ;;
+        *) assert_eq named "$(guard_says "$payload")" "the refusal of '${payload%%$'\n'*}' says the match is heredoc data and names the file route" ;;
+    esac
+done
+case "$(guard_says 'git push --force origin main')" in
+    *heredoc*) assert_eq absent named "a refusal outside a heredoc keeps its message" ;;
+    *) assert_eq absent absent "a refusal outside a heredoc keeps its message" ;;
+esac
+# The sentence is true only of a heredoc BODY: the lines after the opener's line
+# and before its delimiter. A command on the opener's own line, after `;` or
+# `&&`, is a real command, and a `<<<` here-string opens no body at all. Each is
+# still refused; none may be told its match is heredoc data.
+for payload in $'cat <<EOF; git push --force origin main\nhello\nEOF' \
+               $'cat <<\'A\' && git branch -D old\nbody\nA' \
+               $'cat <<< \'hi\'\ngit push --force origin main'; do
+    assert_verdict "$BLOCKED" "$payload" "still refused: '${payload%%$'\n'*}'"
+    case "$(guard_says "$payload")" in
+        *heredoc*) assert_eq absent "$(guard_says "$payload")" "the refusal of '${payload%%$'\n'*}' does not call a real command heredoc data" ;;
+        *) assert_eq absent absent "the refusal of '${payload%%$'\n'*}' does not call a real command heredoc data" ;;
+    esac
+done
 
 # A starred pattern at the root of a checkout or restore is refused whatever
 # it spells, because `[a-z]*` and `?*` reach every tracked file and the guard
@@ -1201,19 +1251,31 @@ assert_eq 'pr view 4821 --json body,headRefOid' "$(cat "$sc_gh_dir/calls")" \
 # missing or differs from the bundled one fails open on a sidecar-only stamp, so
 # the documented block is run, not restated. The block is extracted from the skill
 # and its install-path placeholder pointed at the bundled copy the suite uses.
-chk_block="$(awk '/^```bash$/ {b=1; buf=""; next} /^```$/ {if (b && buf ~ /guard-sidecar-stale/) printf "%s", buf; b=0; next} b {buf = buf $0 "\n"}' "$repo_root/execute/SKILL.md")"
+# The guard script is compared too: it changes on its own (#256, #349, #559
+# each added refusals), so a matching sidecar.sh beside an older guard is an
+# install that lacks the pack's current refusal set and reports nothing. The
+# guard placeholder is pointed at /execute's own bundled copy, so a copy the
+# manifest stopped shipping fails the current row.
+chk_block="$(awk '/^```bash$/ {b=1; buf=""; next} /^```$/ {if (b && buf ~ /guard-stale/) printf "%s", buf; b=0; next} b {buf = buf $0 "\n"}' "$repo_root/execute/SKILL.md")"
 [[ -n "$chk_block" ]] || fatal "no guard resolver check block found in execute/SKILL.md Step 0"
 chk_block="${chk_block//<this skill\'s directory>\/references\/sidecar.sh/$bundled_sidecar}"
-run_chk() { CLAUDE_PROJECT_DIR="$1" bash -c "$chk_block"; }
+chk_block="${chk_block//<this skill\'s directory>\/references\/block-dangerous-git.sh/$repo_root/execute/references/block-dangerous-git.sh}"
+[[ "$chk_block" != *"<this skill"* ]] || fatal "the guard resolver check names a bundled path this suite does not fill in"
+run_chk() { CLAUDE_PROJECT_DIR="$1" bash -c "$chk_block" 2>"$sc_tmp/chk.err"; }
 chk_proj="$sc_tmp/chk"
 mkdir -p "$chk_proj/.claude/hooks"
 assert_eq guard-absent "$(run_chk "$chk_proj")" 'no guard installed: the resolver check reports guard-absent'
 cp "$script" "$chk_proj/.claude/hooks/block-dangerous-git.sh"
-assert_eq guard-sidecar-stale "$(run_chk "$chk_proj")" 'a guard with no sidecar.sh beside it is reported stale'
+assert_eq guard-stale "$(run_chk "$chk_proj")" 'a guard with no sidecar.sh beside it is reported stale'
+assert_eq 'stale: sidecar.sh' "$(cat "$sc_tmp/chk.err")" '…naming sidecar.sh on stderr'
 cp "$bundled_sidecar" "$chk_proj/.claude/hooks/sidecar.sh"
-assert_eq guard-sidecar-current "$(run_chk "$chk_proj")" 'a guard whose sidecar.sh matches the bundled copy is current'
+assert_eq guard-current "$(run_chk "$chk_proj")" 'a guard whose two files match the bundled copies is current'
 echo '# drift' >> "$chk_proj/.claude/hooks/sidecar.sh"
-assert_eq guard-sidecar-stale "$(run_chk "$chk_proj")" 'a guard whose sidecar.sh differs from the bundled copy is reported stale'
+assert_eq guard-stale "$(run_chk "$chk_proj")" 'a guard whose sidecar.sh differs from the bundled copy is reported stale'
+cp "$bundled_sidecar" "$chk_proj/.claude/hooks/sidecar.sh"
+echo '# older refusal set' >> "$chk_proj/.claude/hooks/block-dangerous-git.sh"
+assert_eq guard-stale "$(run_chk "$chk_proj")" 'a matching sidecar.sh beside a guard script that differs from the bundled one is reported stale'
+assert_eq 'stale: block-dangerous-git.sh' "$(cat "$sc_tmp/chk.err")" '…naming block-dangerous-git.sh on stderr'
 
 unset GIT_CONFIG_NOSYSTEM GIT_CONFIG_GLOBAL SKILL_KIT_SIDECAR_ROOT SKILL_KIT_RESEARCH_ARCHIVE
 rm -rf "$sc_tmp"

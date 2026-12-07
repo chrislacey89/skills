@@ -20,7 +20,14 @@
 # makes and fails on anything else.
 #
 # The suite also runs Step 1's open-items read against a stubbed `gh` and a
-# planted PR body, and Step 5's project-directory check against planted paths.
+# planted PR body, Step 2's stacked-base check against a stubbed PR base and
+# base-branch PR list (#381 declined retargeting; the check only stops), the
+# size read Step 1 shares with /pre-merge Phase 4 (docs/state-backend.md: an
+# accepted size Concern stays accepted while the branch's changed-line count is
+# at or below the accepted count, and a larger count asks again) on both
+# backends, the record that read parses (its counts are padded, so a re-accept
+# at a smaller count does not shorten the PR body /pre-merge's never-shorter
+# guard compares), and Step 5's project-directory check against planted paths.
 # And it pins the prose that has no command to run: the single question, the
 # sentence that a menu pick is not the go-ahead, the git documentation the
 # prune block rests on, and the stop message.
@@ -110,6 +117,12 @@ case "$*" in
     "pr view 7 --json body -q .body")
         [ "${GH_FAIL:-}" = body ] && { echo "stub gh: cannot reach the forge" >&2; exit 1; }
         printf '%s\n' "$GH_BODY" ;;
+    "pr view 7 --json baseRefName -q .baseRefName")
+        [ "${GH_FAIL:-}" = base ] && { echo "stub gh: cannot reach the forge" >&2; exit 1; }
+        printf '%s\n' "$GH_BASE" ;;
+    "pr list --head "*" --state merged --json number,headRefOid -q "*)
+        [ "${GH_FAIL:-}" = list ] && { echo "stub gh: cannot reach the forge" >&2; exit 1; }
+        [ -z "${GH_MERGED:-}" ] || printf '%s\n' "$GH_MERGED" ;;
     *) echo "stub gh: unexpected call: $*" >&2; exit 1 ;;
 esac
 STUB
@@ -128,8 +141,10 @@ guard_rc() {
 section "the prune block, run under the guard, bash and zsh"
 
 n=0
-# mkfix <squash|merge> — $R: a repo on main with an origin; branch feat holds
-# two commits and has been merged into main. Prints nothing; sets R, FEAT_TIP.
+# mkfix <squash|merge> [keep] — $R: a repo on main with an origin; branch feat
+# holds two commits and has been merged into main. With keep, the remote branch
+# survives the merge, as when a PR is merged on the forge without deleting it.
+# Prints nothing; sets R, FEAT_TIP.
 mkfix() {
     n=$((n + 1))
     R="$tmp/fix$n"
@@ -151,7 +166,7 @@ mkfix() {
         git -C "$R" merge -q --no-ff feat -m "merge feat"
     fi
     git -C "$R" push -q origin main
-    git -C "$R" push -q origin --delete feat   # what --delete-branch did at merge
+    [ "${2:-}" = keep ] || git -C "$R" push -q origin --delete feat   # what --delete-branch did at merge
 }
 
 # run_prune <shell> — the extracted block, placeholders filled, run in $R after
@@ -227,6 +242,15 @@ for sh in bash zsh; do
     check "[$sh] the block exits 0" 0 "$rc"
     check "[$sh] the branch ref is gone" no "$(branch_exists)"
     check "[$sh] gh was not called" "" "$(cat "$tmp/calls")"
+
+    section "[$sh] merged on the forge, outside /closeout: the block runs on its own"
+    # No other /closeout step runs first: the PR was merged on the forge with
+    # its remote branch kept, and the block is run with only B and N filled in.
+    mkfix squash keep
+    GH_STATE=MERGED GH_HEAD="$FEAT_TIP" run_prune "$sh"
+    check "[$sh] the guard allowed the block" "" "$(grep -F 'guard refused' <<<"$out")"
+    check "[$sh] the block exits 0" 0 "$rc"
+    check "[$sh] the branch ref is gone" no "$(branch_exists)"
 
     section "[$sh] the branch is already gone: nothing to prune, no forge call"
     mkfix squash
@@ -382,6 +406,147 @@ for sh in bash zsh; do
 done
 
 # -----------------------------------------------------------------------------
+section "the size read, bash and zsh"
+
+# The read /closeout Step 1 and /pre-merge Phase 4 both point at, from the shared doc.
+SB="$repo_root/docs/state-backend.md"
+SCS="$repo_root/init-pipeline/scripts/sidecar.sh"
+# shellcheck disable=SC2016  # the needle is the doc's literal text
+size_block="$(block "$SB" 'echo "size lines: $NOW"')"
+if [ -n "$size_block" ]; then ok "the size read is a fenced block in docs/state-backend.md"; else bad "the size read is a fenced block in docs/state-backend.md" "not found"; fi
+export SKILL_KIT_SIDECAR_ROOT="$tmp/sidecars" SKILL_KIT_RESEARCH_ARCHIVE="$tmp/archive"
+SZ="$tmp/size"
+git init -q "$SZ"
+git -C "$SZ" commit -q --allow-empty -m "root $SZ"
+git -C "$SZ" checkout -q -b feat
+printf 'a\nb\nc\n' > "$SZ/f.txt" && git -C "$SZ" add f.txt && git -C "$SZ" commit -q -m "three lines"
+# run_size <shell> <W> <PR> — the size read with its placeholders filled, in $SZ.
+run_size() {
+    local b="${size_block//<this skill\'s directory>\/references\/sidecar.sh/$SCS}"
+    b="${b//W=\"<the slice\'s W-<n>, or empty>\"/W=\"$2\"}"
+    b="${b//PR=\"<the PR number, or empty>\"/PR=\"$3\"}"
+    b="${b//BASE_BRANCH=\"<sibling slice branch for a stacked PR, else empty>\"/BASE_BRANCH=\"\"}"
+    : > "$tmp/calls"
+    out="$(cd "$SZ" && GH_CALLS="$tmp/calls" PATH="$tmp/bin:$PATH" "$1" -c "$b" 2>&1)"; rc=$?
+}
+# The record block, run as written: the PR body a size read finds after an accept.
+# shellcheck disable=SC2016  # the needle is the doc's literal text
+rec_block="$(block "$SB" '<!-- size-accepted: %07d -->')"
+if [ -n "$rec_block" ]; then ok "the size record is a fenced block in docs/state-backend.md"; else bad "the size record is a fenced block in docs/state-backend.md" "not found"; fi
+# record <N> — the record block's output with N filled in.
+record() { bash -c "${rec_block//N=\"<the count the size read printed>\"/N=\"$1\"}"; }
+ACC3="$(printf '%s\n\n' '## Summary'; record 3)"
+ACC9="$(printf '%s\n\n' '## Summary'; record 9)"
+# A re-accept at a smaller count replaces the record without shortening the body.
+check "a re-accept at a smaller count leaves the record the same length (912, then 95)" "$(record 912 | wc -c | tr -d ' ')" "$(record 95 | wc -c | tr -d ' ')"
+for sh in bash zsh; do
+    if [ "$sh" = zsh ] && ! command -v zsh >/dev/null 2>&1; then printf '  SKIP zsh not installed\n'; continue; fi
+    GH_BODY="$ACC3" run_size "$sh" "" 7
+    has "[$sh] github: it prints the slice's count" "$out" "size lines: 3"
+    has "[$sh] github: a record at the current count is accepted" "$out" "size: accepted at 3 lines (the branch has 3 now)"
+    check "[$sh] github: the only gh call reads the PR body" "pr view 7 --json body -q .body" "$(cat "$tmp/calls")"
+    GH_BODY="$(printf '%s\n' '## Summary')" run_size "$sh" "" 7
+    has "[$sh] github: no record is not accepted" "$out" "size: not accepted"
+    hasnt "[$sh] github: no record is not read as accepted" "$out" "size: accepted at"
+    GH_BODY="$ACC3" GH_FAIL=body run_size "$sh" "" 7
+    check "[$sh] github: a failed body read exits 1" 1 "$rc"
+    has "[$sh] github: a failed body read says the size is unread" "$out" "size unread: gh pr view failed"
+done
+printf 'd\ne\n' >> "$SZ/f.txt" && git -C "$SZ" commit -q -am "two more lines"
+for sh in bash zsh; do
+    if [ "$sh" = zsh ] && ! command -v zsh >/dev/null 2>&1; then continue; fi
+    GH_BODY="$ACC3" run_size "$sh" "" 7
+    has "[$sh] github: a larger count is not accepted, and says both counts" "$out" "size: not accepted (accepted at 3 lines; the branch has 5 now)"
+    GH_BODY="$ACC9" run_size "$sh" "" 7
+    has "[$sh] github: a smaller count stays accepted, and says both counts" "$out" "size: accepted at 9 lines (the branch has 5 now)"
+done
+# The sidecar backend: the newest ## Size Accepted comment on the work item counts.
+git -C "$SZ" remote add origin "https://github.com/acme/size.git"
+git -C "$SZ" update-ref refs/remotes/origin/main main
+(cd "$SZ" && bash "$SCS" init --name size --mode guest --write sidecar --in-tree-path none --no-migrate-archive >/dev/null 2>&1) \
+    || bad "init the size fixture's sidecar" "sidecar.sh init failed"
+printf 'body\n' > "$tmp/w.md"
+SW="$(cd "$SZ" && bash "$SCS" work create --kind slice --body-file "$tmp/w.md" 2>/dev/null)"
+printf '%s\n' '## Size Accepted' '' '<!-- size-accepted: 3 -->' > "$tmp/c1.md"
+printf '%s\n' '## Size Accepted' '' '<!-- size-accepted: 5 -->' > "$tmp/c2.md"
+for sh in bash zsh; do
+    if [ "$sh" = zsh ] && ! command -v zsh >/dev/null 2>&1; then continue; fi
+    run_size "$sh" "$SW" ""
+    has "[$sh] sidecar: no comment is not accepted" "$out" "size: not accepted"
+    hasnt "[$sh] sidecar: no comment is not read as accepted" "$out" "size: accepted at"
+done
+(cd "$SZ" && bash "$SCS" work comment "$SW" --body-file "$tmp/c1.md" >/dev/null 2>&1) || bad "comment the first acceptance" "work comment failed"
+(cd "$SZ" && bash "$SCS" work comment "$SW" --body-file "$tmp/c2.md" >/dev/null 2>&1) || bad "comment the second acceptance" "work comment failed"
+for sh in bash zsh; do
+    if [ "$sh" = zsh ] && ! command -v zsh >/dev/null 2>&1; then continue; fi
+    run_size "$sh" "$SW" ""
+    has "[$sh] sidecar: the newest acceptance, at the current count, is accepted" "$out" "size: accepted at 5 lines (the branch has 5 now)"
+    check "[$sh] sidecar: gh is never called" "" "$(cat "$tmp/calls")"
+done
+unset SKILL_KIT_SIDECAR_ROOT SKILL_KIT_RESEARCH_ARCHIVE
+
+# -----------------------------------------------------------------------------
+section "Step 2's stacked-base check, bash and zsh"
+
+# A stacked PR targets its parent's branch. Once the parent's PR has merged,
+# the child still targets that branch, every other precondition passes, and a
+# merge lands the child on a branch that never reaches the repo's base. The
+# check reads the PR's base and the parent's PR, writes nothing, and stops.
+# shellcheck disable=SC2016  # the needle is the skill's literal text
+stack_block="$(block "$CO" 'stacked-base check')"
+if [ -n "$stack_block" ]; then ok "Step 2 stacked-base block found"; else bad "Step 2 stacked-base block found" "not found in closeout/SKILL.md"; fi
+SB_REPO="$tmp/stackbase"
+git init -q "$SB_REPO"
+git -C "$SB_REPO" commit -q --allow-empty -m root
+git -C "$SB_REPO" checkout -q -b feat-a
+git -C "$SB_REPO" commit -q --allow-empty -m a1
+SB_A1="$(git -C "$SB_REPO" rev-parse HEAD)"
+git -C "$SB_REPO" commit -q --allow-empty -m a2
+SB_A2="$(git -C "$SB_REPO" rev-parse HEAD)"
+git -C "$SB_REPO" branch -q feat-a-stale "$SB_A1"
+git -C "$SB_REPO" checkout -q -
+mkdir -p "$tmp/no-sidecars"
+run_stack() {
+    local b="${stack_block//<number>/7}" ph="<this skill's directory>/references/sidecar.sh"
+    b="${b//"$ph"/$repo_root/init-pipeline/scripts/sidecar.sh}"
+    : > "$tmp/calls"
+    out="$(cd "$SB_REPO" && SKILL_KIT_SIDECAR_ROOT="$tmp/no-sidecars" GH_BASE="$1" GH_MERGED="${2:-}" GH_FAIL="${3:-}" GH_CALLS="$tmp/calls" PATH="$tmp/bin:$PATH" "$4" -c "$b" 2>&1)"; rc=$?
+}
+for sh in bash zsh; do
+    if [ "$sh" = zsh ] && ! command -v zsh >/dev/null 2>&1; then printf '  SKIP zsh not installed\n'; continue; fi
+    run_stack main "" "" "$sh"
+    check "[$sh] a PR on the repo's base passes" 0 "$rc"
+    hasnt "[$sh] …without asking for another PR" "$(cat "$tmp/calls")" "pr list"
+    run_stack feat-a "" "" "$sh"
+    check "[$sh] a stacked PR whose base PR is open passes" 0 "$rc"
+    has "[$sh] …having asked for the merged PR whose head is the base" "$(cat "$tmp/calls")" "pr list --head feat-a --state merged"
+    run_stack feat-a "5 $SB_A2" "" "$sh"
+    check "[$sh] a stacked PR whose base merged at its current tip stops" 1 "$rc"
+    has "[$sh] …naming the merged base PR" "$out" "#5"
+    has "[$sh] …and the retarget command" "$out" "gh pr edit 7 --base main"
+    has "[$sh] …and the re-review" "$out" "/pre-merge"
+    has "[$sh] …and how to clear the recorded base" "$out" 'work set <W-n> base ""'
+    hasnt "[$sh] …and writes nothing to the forge" "$(cat "$tmp/calls")" "pr edit"
+    run_stack feat-a-stale "5 $SB_A2" "" "$sh"
+    check "[$sh] a base whose tip is an ancestor of the merged head stops" 1 "$rc"
+    run_stack feat-a "3 $SB_A1" "" "$sh"
+    check "[$sh] an integration branch that moved on since its old merged PR passes" 0 "$rc"
+    has "[$sh] …with a pass line" "$out" "stacked-base check: the PR targets feat-a"
+    run_stack no-such-branch "5 $SB_A2" "" "$sh"
+    check "[$sh] a base whose tip does not resolve here does not stop" 0 "$rc"
+    has "[$sh] …and says the check is unread" "$out" "stacked-base check unread"
+    hasnt "[$sh] …and no pass line" "$out" "stacked-base check: the PR targets"
+    run_stack feat-a "" base "$sh"
+    check "[$sh] the PR's base cannot be read: no stop" 0 "$rc"
+    has "[$sh] …saying the check is unread" "$out" "stacked-base check unread"
+    hasnt "[$sh] …and no pass line" "$out" "stacked-base check: the PR targets"
+    run_stack feat-a "" list "$sh"
+    check "[$sh] the base branch's PRs cannot be listed: no stop" 0 "$rc"
+    has "[$sh] …saying the check is unread" "$out" "stacked-base check unread"
+    hasnt "[$sh] …and no pass line" "$out" "stacked-base check: the PR targets"
+done
+
+# -----------------------------------------------------------------------------
 section "the prose that has no command to run"
 
 co="$(cat "$CO")"
@@ -392,10 +557,22 @@ has "Step 1 shows the confirmation block with the list and the question" "$co" "
 has "Step 1 names the answers that are the confirmation, and that fix first is not" "$co" "A **merge as is** answer, or a **file as follow-ups, then merge** answer once the follow-ups are filed, is the confirmation the block waits for, so the user is not asked a second time; a **fix first** answer is not a go-ahead."
 hasnt "the text 'Step 3 merge confirmation' is gone from the skill" "$co" "Step 3 merge confirmation"
 has "Step 1 reads the unticked checklist lines" "$co" "Every unticked \`- [ ]\` line in the PR body"
+has "Step 1 shows a size Concern the size read prints as accepted, with its counts" "$co" "Show a Review-friendly Size Concern that the size read in [references/state-backend.md](references/state-backend.md) § A size Concern the human accepted prints as \`size: accepted\` as accepted, with the counts the read printed"
+pm="$(cat "$repo_root/pre-merge/SKILL.md")"
+has "pre-merge Phase 4 asks split or accept once, and never answers it" "$pm" "ask one question before the menu, **Split the branch** or **Accept the size**, and never answer it for the human"
+has "pre-merge's menu rule does not count an accepted size Concern as open" "$pm" "(a size Concern the size read above prints as \`size: accepted\` is not open here, and an open one leads with **Stop here**, as that paragraph says)"
+has "pre-merge: a size Concern left open leads the menu with Stop here, in place of /closeout or Open the PR" "$pm" "While the size Concern stays open after this (a **Split the branch** answer, a failed read, or a record that could not be written), this run's menu leads with **→ Stop here (recommended — no fix round can split the branch; re-planning the slices is yours, with \`/correct-course\` when the decomposition changes)**, which takes the place of \`/closeout\` or **Open the PR**, left off."
+has "pre-merge: a size Concern is never offered to a fix round" "$pm" "A size Concern is never an option in the which-findings question, nor among the Concerns handed to a later unattended round."
+has "pre-merge: a failed size read is unknown, as in /closeout, and asks nothing" "$pm" "When the read fails, relay its line, say beside the Concern that its state is unknown, as \`/closeout\` Step 1 does, and ask nothing."
+check "the shared doc has the size section's heading once" 1 "$(grep -c '^### A size Concern the human accepted$' "$SB")"
+for d in "$CO" "$repo_root/pre-merge/SKILL.md"; do
+    has "$(basename "$(dirname "$d")") cites that section" "$(cat "$d")" "(references/state-backend.md) § A size Concern the human accepted"
+done
 has "Step 1 reads the breaker verdicts" "$co" "\`survived\` or \`not-run\`"
 has "Step 6 cites git's own documentation for update-ref" "$co" "https://git-scm.com/docs/git-update-ref"
 has "Step 6 cites git's own documentation for branch -d" "$co" "https://git-scm.com/docs/git-branch"
 has "Step 6 names the proof it rests on" "$co" "the PR's state is \`MERGED\` and the local tip equals the PR's head"
+has "Step 6 says the block runs on its own for a PR merged outside /closeout" "$co" "for a branch whose PR was merged outside \`/closeout\`"
 has "Step 5 prints the stop message" "$co" "This session's project hooks no longer run. Start the next piece of work in a new session."
 has "Step 5 cites the hooks reference rather than restating it" "$co" "https://code.claude.com/docs/en/hooks"
 has "Step 5 tells the user when the check could not tell" "$co" "If the check printed the \`project-dir-unknown:\` line, tell the user in your report that it could not tell"

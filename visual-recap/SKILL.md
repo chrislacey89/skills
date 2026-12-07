@@ -218,7 +218,7 @@ Read the set by the PRD's id with the block below, never from memory. It resolve
 {"prd": "<id>", "slices": [{"id": "<id>", "title": "<str>", "state": "open", "type": "AFK", "blocked_by": ["<id>"]}]}
 ```
 
-`state` is `open` or `closed`. `type` is `AFK`, `HITL`, or empty when the body states none. The array is already a dependency order. On GitHub the read is [gh issue list](https://cli.github.com/manual/gh_issue_list): a slice is an issue whose own `## Parent PRD` section names this PRD, and its blockers are its dependency edges, or its `## Blocked by` section when no edge was ever wired. On the sidecar backend a slice is a work item with this parent, its blockers are the `blocked_by` field, and its title, which the store has no field for, is the first sentence of its `## What to Build`. A slice whose prose and recorded blockers differ is named on stderr, one line each: show those lines on the page. A nonzero exit prints no JSON and says why, a cycle included: relay that and draw no scene.
+`state` is `open` or `closed`, or on the sidecar backend `not-planned` for a slice closed without being built. `type` is `AFK`, `HITL`, or empty when the body states none. The array is already a dependency order. On GitHub the read is [gh issue list](https://cli.github.com/manual/gh_issue_list): a slice is an issue whose own `## Parent PRD` section names this PRD, and its blockers are its dependency edges, or its `## Blocked by` section when no edge was ever wired. On the sidecar backend a slice is a work item with this parent, its blockers are the `blocked_by` field, and its title, which the store has no field for, is the first sentence of its `## What to Build`. A slice whose prose and recorded blockers differ is named on stderr, one line each: show those lines on the page. A nonzero exit prints no JSON and says why, a cycle included: relay that and draw no scene.
 
 ```bash
 # visual-recap: read slices
@@ -292,7 +292,7 @@ def github_slice:
   | {id: "#\(.number)", title, state: (.state | ascii_downcase), body: $body,
      field: [($b.nodes // [])[].url | edge], has_field: (($b.totalCount // 0) > 0)};
 def sidecar_slice:
-  {id, title: (.body | first_sentence), state, body, field: (.blocked_by // []), has_field: true};
+  {id, title: (.body | first_sentence), state: (if .close_reason == "not-planned" then "not-planned" else .state end), body, field: (.blocked_by // []), has_field: true};
 def in_order:
   sort_by(.id | sub("^.*[#-]"; "") | tonumber) as $all
   | [$all[].id] as $ids
@@ -340,7 +340,7 @@ Beside the scene, read each slice's body (`gh issue view`, or `work view W-<n> -
 |---|---|
 | **id** | the box's item id, the step's source, and the row's id in the table |
 | **title** | the box's title, unshortened in the table |
-| **state** | the box's subtitle says `open` or `closed`; a closed slice is `ok` from the view's `init`, and an open one is `focus` only on its own step |
+| **state** | the box's subtitle says `open`, `closed`, or `not-planned`; a closed slice is `ok` from the view's `init`, an open one is `focus` only on its own step, and a `not-planned` one is `dim`, never `ok`, and counts as open in the `blocked_by` column |
 | **type** | the box's subtitle, beside the state, and a table column |
 | **blocked_by** | the edges, the outside boxes, and a table column that says which blockers are still open when the array holds them |
 | **Produces** | plain prose beside the scene, one table row per slice, verbatim |

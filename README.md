@@ -75,7 +75,7 @@ The tables below group skills by the phase where they are used. The role lists i
 |-------|-------------|
 | [execute](execute/) | Execute a unit of work end-to-end with verification |
 | [tdd](tdd/) | Test-driven development with red-green-refactor loop (invoked from `/execute`) |
-| [fix-findings](fix-findings/) | Fix the review findings you chose (from `/pre-merge`, or teammate threads from `/respond-to-review`), with a fresh sub-agent writing each fix and a second one trying to break it — run from the `/pre-merge` menu or typed, never selects findings, never stamps |
+| [fix-findings](fix-findings/) | Fix the review findings you chose (from `/pre-merge`, or teammate threads from `/respond-to-review`), with a fresh sub-agent writing each fix and a second one trying to break it — run from the `/pre-merge` menu or typed, never selects findings (except the supported Concerns of the rounds you start with `--rounds`), never stamps |
 | [triage-issue](triage-issue/) | Deep bug diagnosis + root cause + TDD fix plan (invoked from `/qa` per issue) |
 | [improve-codebase-architecture](improve-codebase-architecture/) | Surface deepening opportunities for shallow modules |
 | [request-refactor-plan](request-refactor-plan/) | Plan refactors with tiny commits |

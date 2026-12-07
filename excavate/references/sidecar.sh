@@ -23,8 +23,8 @@
 #   sidecar.sh config set verify.hazards <json-array>   (each entry {reason, command?}; [] declares none)
 #   sidecar.sh config set conventions <json-array>   (one string per line of house style; [] declares none)
 #   sidecar.sh config set design <json {ref, note?}>   (one pointer the pack names and never fetches; "" declares none)
-#   sidecar.sh profile   (the repo-facts block a brief pastes: base ref, verify commands, hazards, conventions)
-#   sidecar.sh base-ref [--name] [--no-pr]   (the base branch: a ref safe as a range endpoint, or with --name the bare branch name; --no-pr skips the open PR's base)
+#   sidecar.sh profile   (the repo-facts block a brief pastes: base ref, verify commands, hazards, conventions, and the review lock when one is on)
+#   sidecar.sh base-ref [--name] [--no-pr]   (the base branch: a ref safe as a range endpoint, or with --name the bare branch name; --no-pr skips the open PR's base and the work item's)
 #   sidecar.sh range [<W-n>]   (the commits a slice's review covers: <start_sha>..HEAD, or <base-ref>..HEAD)
 #   sidecar.sh path <research|solutions|review-responses|handoffs>
 #   sidecar.sh solutions-dirs   (prints, one per line, the directories to search for lessons; no sidecar needed)
@@ -47,10 +47,11 @@
 #                          [--maturity <roadmap bet|research-ready|prd>] --body-file <f>   (prints the new id)
 #   sidecar.sh work view <W-n> [--json]
 #   sidecar.sh work edit <W-n> --body-file <f>   (refuses a body shorter than the one it replaces)
-#   sidecar.sh work set <W-n> <state|maturity|decomposed_into|blocked_by|pr|pr_mode|branch|reviewed_sha|start_sha> <value>
-#                       (state: open, built, or closed; pr_mode: pr, or none for a branch that gets no PR of its own)
+#   sidecar.sh work set <W-n> <state|maturity|decomposed_into|blocked_by|pr|pr_mode|branch|base|reviewed_sha|start_sha> <value>
+#                       (state: open, built, or closed; pr_mode: pr, or none for a branch that gets no PR of its own;
+#                        base: the branch a stacked slice was branched from, which must resolve)
 #   sidecar.sh work comment <W-n> --body-file <f>
-#   sidecar.sh work close <W-n> [--superseded-by W-m]
+#   sidecar.sh work close <W-n> [--superseded-by W-m | --not-planned]   (--not-planned: closed, never built)
 #   sidecar.sh work lesson <W-n> <lesson-path>   (adds the path to the lessons list once; a repeat is a no-op)
 #   sidecar.sh work list [--kind <prd|slice>] [--parent W-n] [--branch <name>] [--unblocked] [--state <open|built|closed|all>]
 #                        (open, the default, is every item not closed, built among them)
@@ -86,7 +87,8 @@
 # else the top level, as the hook reads them. On the sidecar backend it first
 # commits the same record as reviews/released/<slug>.json, a directory of its
 # own because <branch>.released is itself a branch name; stamp write and stamp
-# clear remove it. On the github backend the marker is the only record.
+# clear remove it. On the github backend the marker is the only record; where it
+# lives until the re-stamp is docs/state-backend.md § Releasing the lock.
 #
 # fixrun. <sidecar>/fix-runs/<slug>.jsonl holds one line per /fix-findings fix
 # commit on the sidecar backend, {branch, run, sha, thread?, work?}, where the
@@ -115,13 +117,15 @@
 # frontmatter between --- lines, the body, then "## Comment <ISO-8601>"
 # sections, which `work comment` alone appends. Frontmatter is written one
 # "key: value" per line in a fixed order: ids, enums, and dates plain, lists
-# as [W-1, W-2] (lessons holds paths, added by `work lesson`), free strings (milestone, pr, branch) as JSON strings, so the reader
+# as [W-1, W-2] (lessons holds paths, added by `work lesson`), free strings (milestone, pr, branch, base) as JSON strings, so the reader
 # below can parse what the writer writes without a YAML library. A new id is
 # max(existing)+1, claimed by hard-linking a finished temp file to W-<n>.md,
 # which fails if another writer got there first; the loser takes the next
 # number. decomposed_into and blocked_by are replaced on every set, never
 # appended to; a set blocked_by is validated as create's is, and refused when
-# it would make a cycle. edit compares byte counts against the body it read
+# it would make a cycle. close --not-planned writes close_reason: not-planned,
+# which any later close or state set removes, as a later close removes an
+# earlier superseded_by; a blocker closed that way stays unmet. edit compares byte counts against the body it read
 # and refuses a shorter one. A body may not contain a comment heading, because
 # the reader splits on it.
 # The id regex is WORK_ID_RE, the one docs/state-backend.md states.
@@ -263,13 +267,23 @@
 # backend is github, the places the pack already talks to GitHub, and a missing
 # gh, a failed read, or a PR that is not open falls through, silently, to what
 # follows. A PR base that resolves to no ref exits 1, as a declared one does.
-# --no-pr skips that read, for a caller asking for the repo's base rather than
-# this branch's PR target (/init-pipeline's base_ref question).
+# Next, the base recorded on the work items not closed whose branch is the
+# one checked out (/execute writes it on a slice branched from a sibling's
+# branch): a base is spent once every item whose branch it is is closed, and
+# falls through silently; items that record different bases exit 1 naming
+# each; a base that no longer resolves (its PR merged and the branch was
+# pruned) is named on stderr and falls through; an item that does not parse is
+# skipped. A work store that cannot be listed exits 1.
+# --no-pr skips both reads, for a caller asking for the repo's base rather
+# than this branch's target (/init-pipeline's base_ref question).
 # Otherwise a declared base_ref wins. A sidecar miss, or a sidecar with no
 # base_ref key, falls back to the derivation every skill used to inline:
 # origin/HEAD's branch, else the first of main master prod develop trunk that
 # resolves. The ref form is origin/<name> when that resolves, else the local
 # <name> with a note on stderr that it may be stale; --name prints <name>.
+# profile prints where the answer came from on its Base ref line: this
+# branch's open PR, work item W-<n>, the declared base_ref, or the default.
+# base-ref itself prints nothing on stderr for an answer that resolves.
 # Three outcomes, as backend's: a value (declared or fallback) exits 0; could
 # not look (no jq, an unreadable sidecar.json, a base_ref that is not a
 # string) and a declared base_ref that resolves to no ref exit 1 and print
@@ -324,6 +338,8 @@ unset CDPATH
 # this exact line with ":" to prove the guard is load-bearing, so keep it on one
 # line.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+# Set only by base_ref_sourced, for one call; never read from the caller.
+unset _SIDECAR_BASE_REF_SOURCE
 
 SIDECAR_ROOT="${SKILL_KIT_SIDECAR_ROOT:-$HOME/.claude/sidecars}"
 ARCHIVE_ROOT="${SKILL_KIT_RESEARCH_ARCHIVE:-$HOME/.claude/research}"
@@ -1187,11 +1203,12 @@ PROFILE_JQ="$ONE_LINE_JQ"'
      | if length > 0 then "Not declared (ask before running anything not listed): " + join(", ") else empty end)'
 
 cmd_profile() {
-    local base sc errf body src
+    local base bsrc sc errf body src proj lock lb by at cur line
     [ $# -eq 0 ] || die_usage "usage: sidecar.sh profile"
     in_repo || refuse "not inside a git repository"
     command -v jq >/dev/null 2>&1 || refuse "profile: jq is required to read the sidecar and is not on PATH; printing no profile"
-    base="$(cmd_base_ref)" || refuse "profile: no base ref (above); printing no profile"
+    base="$(base_ref_sourced)" || refuse "profile: no base ref (above); printing no profile"
+    bsrc="${base#*$'\t'}"; base="${base%%$'\t'*}"
     errf="$(mktemp)" || refuse "profile: cannot create a temp file"
     if sc="$(do_resolve 2>"$errf")"; then
         cat "$errf" >&2; rm -f "$errf"
@@ -1207,7 +1224,23 @@ cmd_profile() {
     else
         body="$(jq -r --argjson fields "$VERIFY_FIELDS" "$PROFILE_JQ" "$src" 2>&1)"
     fi || refuse "profile: cannot read the repo facts from $src: $body"
-    printf "## Repo profile (from the operator's sidecar; follow it)\nBase ref: %s\n%s\n" "$base" "$body"
+    printf "## Repo profile (from the operator's sidecar; follow it)\nBase ref: %s (%s)\n%s\n" "$base" "$bsrc" "$body"
+    # The post-review edit lock, read where the hook reads it, and the same who
+    # and when /execute Step 0 prints, so a brief says the branch is locked.
+    proj="$(lock_project 2>/dev/null)" || proj=""
+    lock="$proj/.claude/.review-stamped"
+    if [ -n "$proj" ] && [ -f "$lock" ]; then
+        lb="$(sed -n 's/^branch=//p' "$lock")"; by="$(sed -n 's/^by=//p' "$lock")"; at="$(sed -n 's/^at=//p' "$lock")"
+        line="Review lock: .claude/.review-stamped names ${lb:-no branch} (made by session ${by:-unknown} at ${at:-unknown})"
+        cur="$(pgit branch --show-current 2>/dev/null)" || cur=""
+        if [ -n "$lb" ] && [ "$lb" != "$cur" ]; then
+            line="$line, not the checked-out branch ${cur:-(a detached HEAD)}"
+        fi
+        if [ -f "$proj/.claude/.fix-findings-active" ]; then
+            line="$line; open for /fix-findings while .claude/.fix-findings-active exists"
+        fi
+        printf '%s\n' "$line"
+    fi
 }
 
 # base_ref_of <name>: the range-endpoint ref for a base branch name, per the
@@ -1239,9 +1272,60 @@ pr_base_name() {
     printf '%s\n' "$name" | head -n 1
 }
 
+# base_ref_sourced: cmd_base_ref's ref, then a tab and where it came from, for
+# profile's Base ref line. Its other stderr lines pass through.
+base_ref_sourced() {
+    local errf ref src
+    errf="$(mktemp)" || refuse "base-ref: cannot create a temp file"
+    if ! ref="$(_SIDECAR_BASE_REF_SOURCE=1 cmd_base_ref 2>"$errf")"; then
+        cat "$errf" >&2; rm -f "$errf"; return 1
+    fi
+    src="$(sed -n 's/^base-ref: from //p' "$errf" | tail -n 1)"
+    grep -v '^base-ref: from ' "$errf" >&2; rm -f "$errf"
+    printf '%s\t%s\n' "$ref" "$src"
+}
+
+# base_ref_answer <want> <name> <ref> <source>: print the answer, and its
+# source on stderr only for base_ref_sourced.
+base_ref_answer() {
+    if [ "$1" = name ]; then printf '%s\n' "$2"; else printf '%s\n' "$3"; fi
+    [ -z "${_SIDECAR_BASE_REF_SOURCE:-}" ] || printf 'base-ref: from %s\n' "$4" >&2
+}
+
+# work_base <sc>: the base recorded on the work items not closed whose branch
+# is the one checked out, as "<ids> <name>" (ids comma-joined), or nothing.
+# A base is spent, and left out, when every item whose branch it is is closed:
+# the parent slice merged, though its branch may still resolve. An item that
+# does not parse is skipped. Refuses when the bases left disagree, or when the
+# store cannot be listed.
+work_base() {
+    local cur all got
+    cur="$(pgit branch --show-current 2>/dev/null)"
+    [ -n "$cur" ] || return 0
+    WORK_DIR="$1/work"
+    all="$(work_all_fm base-ref --skip-unreadable)" || exit 1
+    [ -n "$all" ] || return 0
+    # shellcheck disable=SC2016  # $-names are jq variables
+    got="$(printf '%s\n' "$all" | jq -rs --arg br "$cur" '
+        map(select(type == "object")) as $all
+        | def spent($b): [$all[] | select(.branch == $b)] | length > 0 and all(.[]; .state == "closed");
+        $all
+        | map(select(.branch == $br and .state != "closed" and (.base | type) == "string" and .base != ""))
+        | map(select(spent(.base) | not))
+        | sort_by(.id | ltrimstr("W-") | tonumber)
+        | if length == 0 then empty
+          elif (map(.base) | unique | length) > 1 then "DISAGREE " + (map("\(.id) (\(.base))") | join(", "))
+          else (map(.id) | join(",")) + " " + .[0].base end')" \
+        || refuse "base-ref: could not read the work items in $WORK_DIR"
+    case "$got" in
+        "DISAGREE "*) refuse "base-ref: the work items on $cur record different bases: ${got#DISAGREE }; set one base with: sidecar.sh work set <W-n> base <branch>" ;;
+    esac
+    printf '%s' "$got"
+}
+
 # The base branch; the three outcomes are in the header.
 cmd_base_ref() {
-    local want=ref pr=yes sc errf v name="" candidate ref
+    local want=ref pr=yes sc errf v name="" candidate ref wb ids
     while [ $# -gt 0 ]; do
         case "$1" in
             --name) want=name ;;
@@ -1256,12 +1340,24 @@ cmd_base_ref() {
     if [ -n "$name" ]; then
         ref="$(base_ref_of "$name")" \
             || refuse "base-ref: this branch's open PR targets $name, and neither origin/$name nor $name resolves; run git fetch origin $name"
-        if [ "$want" = name ]; then printf '%s\n' "$name"; else printf '%s\n' "$ref"; fi
+        base_ref_answer "$want" "$name" "$ref" "this branch's open PR"
         return 0
     fi
     errf="$(mktemp)" || refuse "base-ref: cannot create a temp file"
     if sc="$(do_resolve 2>"$errf")"; then
         cat "$errf" >&2; rm -f "$errf"
+        if [ "$pr" = yes ]; then
+            wb="$(work_base "$sc")" || exit 1
+            if [ -n "$wb" ]; then
+                ids="${wb%% *}"; name="${wb#* }"
+                if ref="$(base_ref_of "$name")"; then
+                    base_ref_answer "$want" "$name" "$ref" "work item ${ids//,/, }"
+                    return 0
+                fi
+                printf 'base-ref: the base %s recorded on %s no longer resolves (its PR merged and the branch was pruned?); answering without it\n' "$name" "${ids//,/, }" >&2
+                name=""
+            fi
+        fi
         v="$(jq -r 'if type != "object" then error("not an object")
                     elif has("base_ref") | not then "absent"
                     elif (.base_ref | type) != "string" then error("base_ref is not a string")
@@ -1272,7 +1368,7 @@ cmd_base_ref() {
             [ -n "$name" ] || refuse "base-ref: base_ref in $sc/sidecar.json is empty; set it with: sidecar.sh config set base_ref <branch>"
             ref="$(base_ref_of "$name")" \
                 || refuse "base-ref: base_ref is $name in $sc/sidecar.json, and neither origin/$name nor $name resolves"
-            if [ "$want" = name ]; then printf '%s\n' "$name"; else printf '%s\n' "$ref"; fi
+            base_ref_answer "$want" "$name" "$ref" "the declared base_ref"
             return 0
         fi
     elif grep -q 'SIDECAR MISS:' "$errf"; then
@@ -1288,8 +1384,10 @@ cmd_base_ref() {
     fi
     [ -n "$name" ] || refuse "base-ref: no base branch found: origin/HEAD is unset and none of main master prod develop trunk resolves; declare one with: sidecar.sh config set base_ref <branch>"
     if [ "$want" = name ]; then
-        printf '%s\n' "$name"
-    elif ! base_ref_of "$name"; then
+        base_ref_answer name "$name" "" "the default"
+    elif ref="$(base_ref_of "$name")"; then
+        base_ref_answer ref "" "$ref" "the default"
+    else
         # origin/HEAD named a branch that no longer resolves either way.
         refuse "base-ref: origin/HEAD names $name, and neither origin/$name nor $name resolves; run git remote set-head origin --auto"
     fi
@@ -1698,10 +1796,9 @@ lock_project() {
 
 # stamp_released <branch> [reason]: the head the branch's lock was released
 # at, or with "reason" the reason it was released for, or nothing. On the
-# sidecar backend both come from the committed record, which outlives the
-# cleanups that remove .claude/.post-review-edit before /pre-merge reads it.
+# sidecar backend both come from the committed record.
 stamp_released() {
-    local backend sc proj f key="${2:-head}" val=""
+    local backend sc proj f rec key="${2:-head}" val=""
     backend="$(cmd_backend stamp)" || exit 1
     if [ "$backend" = sidecar ]; then
         sc="$(do_resolve)" || exit 1
@@ -1710,9 +1807,13 @@ stamp_released() {
         val="$(jq -r --arg b "$1" --arg k "$key" 'select(.branch == $b) | .[$k] // empty' "$f" 2>/dev/null)" || return 0
     else
         proj="$(lock_project)" || refuse "stamp released: cannot find the project directory"
-        f="$proj/.claude/.post-review-edit"
-        [ -f "$f" ] || return 0
-        grep -qxF -- "branch=$1" "$f" || return 0
+        # Either file may hold it (docs/state-backend.md § Releasing the lock),
+        # and each may name another branch, so each is read for this one.
+        f=""
+        for rec in "$proj/.claude/.post-review-edit" "$proj/.claude/.release-pending"; do
+            if [ -f "$rec" ] && grep -qxF -- "branch=$1" "$rec"; then f="$rec"; break; fi
+        done
+        [ -n "$f" ] || return 0
         val="$(sed -n "s/^$key=//p" "$f")"
     fi
     if [ "$key" = reason ]; then
@@ -1969,7 +2070,7 @@ cmd_footprint() {
 
 WORK_ID_RE='W-[0-9]+'
 WORK_COMMENT_RE='^## Comment [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
-WORK_FIELDS='["id","kind","state","maturity","parent","blocked_by","decomposed_into","milestone","pr","branch","reviewed_sha","start_sha","lessons","superseded_by","created"]'
+WORK_FIELDS='["id","kind","state","maturity","parent","blocked_by","decomposed_into","milestone","pr","branch","base","reviewed_sha","start_sha","lessons","superseded_by","close_reason","created"]'
 
 # jq definitions shared by every work verb. parse_work reads a whole work file
 # (jq -Rs) into {fm, body, tail}: tail is the comment sections, kept as raw
@@ -2005,7 +2106,7 @@ def comments:
   | map({at, body: (.lines | join("\n") | sub("^\n+"; "") | trim_end)});
 def fm_line($k; $v):
   "\($k): " + ($v | if type == "array" then "[" + join(", ") + "]"
-                   elif ($k == "milestone" or $k == "pr" or $k == "branch" or type != "string") then tojson
+                   elif ($k == "milestone" or $k == "pr" or $k == "branch" or $k == "base" or type != "string") then tojson
                    else . end);
 def render_work:
   . as $w
@@ -2254,14 +2355,19 @@ work_dir_listable() {
 # per line. A file that does not parse is refused with its path, never skipped:
 # an item left out of a listing reads as an item that is not there.
 work_all_fm() {
-    local verb="$1" f one
+    local verb="$1" skip="${2:-}" f one
     [ -d "$WORK_DIR" ] || return 0
     work_dir_listable "$verb" "$WORK_DIR"
     for f in "$WORK_DIR"/W-*.md; do
         [ -f "$f" ] || continue
         # A parse failure is the assignment's exit status, never a word in the
         # output: an item's own frontmatter (a milestone, a pr URL) can say anything.
-        one="$(work_jq -Rsc "$WORK_JQ parse_work | .fm" "$f")" || refuse "$verb: $f does not parse"
+        # --skip-unreadable leaves such an item out instead of refusing.
+        if [ "$skip" = --skip-unreadable ]; then
+            one="$(work_jq -Rsc "$WORK_JQ parse_work | .fm" "$f" 2>/dev/null)" || continue
+        else
+            one="$(work_jq -Rsc "$WORK_JQ parse_work | .fm" "$f")" || refuse "$verb: $f does not parse"
+        fi
         printf '%s\n' "$one"
     done
 }
@@ -2291,7 +2397,7 @@ work_blocked_by_cycle() {
 
 work_set() {
     local id="${1:-}" field="${2:-}" value="${3-}" kind
-    [ $# -eq 3 ] || die_usage "usage: sidecar.sh work set <W-n> <state|maturity|decomposed_into|blocked_by|pr|pr_mode|branch|reviewed_sha|start_sha> <value>"
+    [ $# -eq 3 ] || die_usage "usage: sidecar.sh work set <W-n> <state|maturity|decomposed_into|blocked_by|pr|pr_mode|branch|base|reviewed_sha|start_sha> <value>"
     work_existing "$id"
     case "$value" in *$'\n'*) die_usage "work set: the value must be one line" ;; esac
     kind="$(work_jq -Rsr "$WORK_JQ parse_work | .fm.kind" "$WORK_DIR/$id.md")" || refuse "work set: $WORK_DIR/$id.md does not parse"
@@ -2312,14 +2418,29 @@ work_set() {
         # an item without the field has, and takes the choice back.
         pr_mode) case "$value" in pr|none) ;; *) die_usage "work set: pr_mode must be pr or none" ;; esac ;;
         branch) [ -n "$value" ] || die_usage "work set: branch needs a value" ;;
+        # The rule base-ref reads it with: a branch name that resolves now. ""
+        # deletes the field, for a stack whose parent has merged.
+        base)
+            [ "$kind" = slice ] || refuse "work set refused: base is for slices, which are branched from a sibling's branch; $id is a $kind"
+            if [ -n "$value" ]; then
+                [ "$value" != "$(work_jq -Rsr "$WORK_JQ parse_work | .fm.branch // empty" "$WORK_DIR/$id.md")" ] \
+                    || refuse "work set refused: base $value is $id's own branch, so its review range would be empty"
+                base_ref_of "$value" >/dev/null 2>&1 || refuse "work set refused: base must be a branch that resolves, as origin/<name> or <name>: $value"
+            fi ;;
         reviewed_sha|start_sha)
             printf '%s' "$value" | grep -qxE '[0-9a-f]{40}' || refuse "work set refused: $field must be 40 lowercase hex characters: $value" ;;
-        *) die_usage "work set: field must be state, maturity, decomposed_into, blocked_by, pr, pr_mode, branch, reviewed_sha, or start_sha" ;;
+        *) die_usage "work set: field must be state, maturity, decomposed_into, blocked_by, pr, pr_mode, branch, base, reviewed_sha, or start_sha" ;;
     esac
     if [ "$field" = decomposed_into ] || [ "$field" = blocked_by ]; then
         # Replaced, never appended to: the reader always sees the latest list.
         # shellcheck disable=SC2016  # $-names are jq variables
         work_rewrite "$id" "sidecar: work set $id $field" '.fm[$k] = ($v | split(",") | map(select(length > 0)))' --arg k "$field" --arg v "$value"
+    elif [ "$field" = base ] && [ -z "$value" ]; then
+        work_rewrite "$id" "sidecar: work set $id base" 'del(.fm.base)'
+    elif [ "$field" = state ]; then
+        # A state set is not a close with a reason: it drops the one recorded.
+        # shellcheck disable=SC2016  # $-names are jq variables
+        work_rewrite "$id" "sidecar: work set $id $field" '.fm.state = $v | del(.fm.close_reason)' --arg v "$value"
     else
         # shellcheck disable=SC2016  # $-names are jq variables
         work_rewrite "$id" "sidecar: work set $id $field" '.fm[$k] = $v' --arg k "$field" --arg v "$value"
@@ -2346,15 +2467,17 @@ work_comment() {
 }
 
 work_close() {
-    local id="${1:-}" sup=""
-    [ $# -ge 1 ] || die_usage "usage: sidecar.sh work close <W-n> [--superseded-by W-m]"
+    local id="${1:-}" sup="" np=""
+    [ $# -ge 1 ] || die_usage "usage: sidecar.sh work close <W-n> [--superseded-by W-m | --not-planned]"
     shift
     while [ $# -gt 0 ]; do
         case "$1" in
             --superseded-by) [ $# -ge 2 ] || die_usage "work close: --superseded-by needs a value"; sup="$2"; shift 2 ;;
+            --not-planned) np=not-planned; shift ;;
             *) die_usage "work close: unknown argument: $1" ;;
         esac
     done
+    [ -z "$sup" ] || [ -z "$np" ] || die_usage "work close: --not-planned is for an item nothing replaces; --superseded-by names a replacement"
     work_existing "$id"
     if [ -n "$sup" ]; then
         work_existing "$sup"
@@ -2362,7 +2485,9 @@ work_close() {
     fi
     # shellcheck disable=SC2016  # $-names are jq variables
     work_rewrite "$id" "sidecar: work close $id" \
-        '.fm.state = "closed" | if $s == "" then . else .fm.superseded_by = $s end' --arg s "$sup"
+        '.fm.state = "closed" | del(.fm.close_reason, .fm.superseded_by)
+         | if $s == "" then . else .fm.superseded_by = $s end
+         | if $r == "" then . else .fm.close_reason = $r end' --arg s "$sup" --arg r "$np"
 }
 
 # work_branch_in_head <branch>: exit 0 when a built item recorded on <branch>
@@ -2414,12 +2539,13 @@ work_list() {
         done <<<"$(printf '%s\n' "$all" | jq -r 'select(type == "object" and .state == "built") | [.id, (.branch // "")] | @tsv')"
     fi
     # An --unblocked item is open, and each blocked_by id is closed, or built
-    # with its commits in HEAD; an id missing from the store counts as open,
+    # with its commits in HEAD; a blocker closed --not-planned was never built
+    # and is not met; an id missing from the store counts as open,
     # so a typo never unblocks. --state open is every item not closed: a built
     # slice is still waiting on its merge.
     printf '%s\n' "$all" | jq -rs --arg k "$kind" --arg p "$parent" --arg br "$branch" --arg s "$state" --argjson u "$unblocked" --argjson met "$met" '
         map(select(. != null)) as $items
-        | ($items | map({key: .id, value: .state}) | from_entries) as $st
+        | ($items | map({key: .id, value: (if .state == "closed" and .close_reason == "not-planned" then "not-planned" else .state end)}) | from_entries) as $st
         | $items
         | map(select(($k == "" or .kind == $k)
                  and ($p == "" or .parent == $p)
@@ -2559,7 +2685,8 @@ trace_work() {
         def note($h): [.comments[] | select((.body | split("\n") | .[0]) == $h)] | last | if . == null then null else .at end;
         . as $all
         | (map({key: .id, value: .}) | from_entries) as $by
-        | def ref($i): {id: $i, state: ($by[$i].state // "missing")};
+        | def cr: if .close_reason then {close_reason} else {} end;
+        def ref($i): {id: $i, state: ($by[$i].state // "missing")} + ($by[$i] // {} | cr);
         def research_lines:
           (section("## Research Reference") // [])
           + [split("\n")[] | select(test("^[-*] \\*\\*Research:\\*\\*"))]
@@ -2572,12 +2699,12 @@ trace_work() {
         | {kind: "work", id: $id,
            item: ($it | del(.body, .comments)),
            parent: (if $it.parent == null then null else ref($it.parent) end),
-           children: [$all[] | select(.parent == $id)] | sort_by(idn) | map({id, kind, state, pr: (.pr // null), lessons: (.lessons // [])}),
+           children: [$all[] | select(.parent == $id)] | sort_by(idn) | map({id, kind, state} + cr + {pr: (.pr // null), lessons: (.lessons // [])}),
            decomposed_into: [($it.decomposed_into // [])[] | ref(.)],
            blocked_by: [($it.blocked_by // [])[] | ref(.)],
-           blocks: [$all[] | select(any((.blocked_by // [])[]; . == $id))] | sort_by(idn) | map({id, state}),
+           blocks: [$all[] | select(any((.blocked_by // [])[]; . == $id))] | sort_by(idn) | map({id, state} + cr),
            superseded_by: (if $it.superseded_by == null then null else ref($it.superseded_by) end),
-           supersedes: [$all[] | select(.superseded_by == $id)] | sort_by(idn) | map({id, state}),
+           supersedes: [$all[] | select(.superseded_by == $id)] | sort_by(idn) | map({id, state} + cr),
            research_cited: ($rs.lines | md_refs | reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end)),
            via: $rs.via,
            spike_issues: [$rs.lines[] | match("Refs #([0-9]+)"; "g") | .captures[0].string | tonumber],
@@ -2636,9 +2763,10 @@ trace_work() {
         || refuse "trace: could not assemble the trace for $id"
     if [ "$json" -eq 1 ]; then printf '%s\n' "$out" | jq .; return 0; fi
     printf '%s\n' "$out" | jq -r '
-        def w: "\(.id) (\(.state))";
+        def np: if .close_reason == "not-planned" then ", not planned" else "" end;
+        def w: "\(.id) (\(.state)\(np))";
         def lesson_line: if .resolved then "lesson  \(.resolved)" else "lesson  MISSING: \(.path)" end;
-        "\(.id)  \(.item.kind)  \(.item.state)",
+        "\(.id)  \(.item.kind)  \(.item.state)" + (if .item.close_reason == "not-planned" then " (not planned)" else "" end),
         (if .parent then "  parent  \(.parent | w)" else empty end),
         (.children[] | "  child  \(w)", (.lessons[] | "    \(lesson_line)")),
         (.decomposed_into[] | "  decomposed into  \(w)"),
@@ -2649,6 +2777,7 @@ trace_work() {
         (if .item.pr then "  pr  \(.item.pr)" else empty end),
         (if .item.pr_mode then "  pr mode  \(.item.pr_mode)" else empty end),
         (if .item.branch then "  branch  \(.item.branch)" else empty end),
+        (if .item.base then "  base  \(.item.base)" else empty end),
         (if .item.reviewed_sha then "  last reviewed  \(.item.reviewed_sha)" else empty end),
         (.research[] | (if .via then " (via \(.via))" else "" end) as $v
                      | (if .resolved then "  research  \(.resolved)\($v)" else "  research  MISSING: \(.cited)\($v)" end),

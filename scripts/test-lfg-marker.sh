@@ -141,7 +141,8 @@ claude_paths() {
 
 path_set() { claude_paths | sort -u; }
 
-# The markers <file>'s fenced bash blocks create with `touch` that no fenced bash
+# The markers <file>'s fenced bash blocks create with `touch` or a `> "…"`
+# redirect (the skip marker carries a record, so it is written, not touched) that no fenced bash
 # block in it removes with `rm -f`, one per line. Empty output means every marker
 # the file creates, it also removes. Only marker-set members count: `$markers`
 # must already be bound, so a skill touching a lock flag it never owns is not
@@ -149,7 +150,7 @@ path_set() { claude_paths | sort -u; }
 unremoved_markers() {  # $1 = file
     local blocks touched removed
     blocks="$(fenced_blocks "$1" bash '.')"
-    touched="$(set_intersect "$(grep 'touch ' <<<"$blocks" | path_set)" "$markers")"
+    touched="$(set_intersect "$(grep -E 'touch |> "' <<<"$blocks" | path_set)" "$markers")"
     removed="$(grep 'rm -f' <<<"$blocks" | path_set)"
     set_minus "$touched" "$removed"
 }
@@ -242,7 +243,9 @@ markers="$(set_minus "$clause_paths" "$stamp_rel")"
 
 step6_block="$(fenced_blocks execute/SKILL.md bash 'rm -f.*tdd-active')"
 [ -n "$step6_block" ] || fatal "no marker-removal block found in execute/SKILL.md Step 6"
-step6_markers="$(path_set <<<"$step6_block")"
+# Its `rm -f` lines only: the block also moves a stamp release's record aside
+# (a `mv`, under a name the hook does not read), and that is not a removal.
+step6_markers="$(path_set <<<"$(grep '^[[:space:]]*rm -f ' <<<"$step6_block" || true)")"
 
 reserved_block="$(fenced_blocks init-pipeline/SKILL.md '' '\.claude/\.tdd-active')"
 [ -n "$reserved_block" ] || fatal "no reserved-marker block found in init-pipeline/SKILL.md § 6"
@@ -827,8 +830,11 @@ else
         "expected '# gate: project-scope' directly above 'if [ -n \"\$CLAUDE_PROJECT_DIR\" ]; then'"
 fi
 
-# The row the issue asks for: today's hook with the scope clause cut out holds
-# every GATE_TERMS term, and must still report stale, naming the sentinel.
+# The row the issue asks for: today's hook with a sentinel's clause cut out
+# holds every GATE_TERMS term, and must still report stale, naming that sentinel
+# alone. Run for every sentinel, so each clause added after #592 (the skip
+# marker's record, the ignored-path exemption) is pinned the same way. A clause
+# is cut from its sentinel line through the next top-level `fi`.
 sproj="$scratch/sentinel-project"
 mkdir -p "$sproj/.claude/hooks"
 git init -q "$sproj" >/dev/null 2>&1 || fatal "could not init the sentinel fixture repo"
@@ -842,29 +848,32 @@ if [ "$v" = "hooks-lock-present" ]; then
 else
     bad "the shipped hook body does not report hooks-lock-present" "got [$v]; stderr: $(cat "$scratch/sgate.err")"
 fi
-awk '$0 == "# gate: project-scope" { skip = 1 } skip { if ($0 == "fi") skip = 0; next } { print }' \
-    <<<"$hook_block" > "$sproj/.claude/hooks/enforce-classification.sh"
-noscope="$sproj/.claude/hooks/enforce-classification.sh"
-# shellcheck disable=SC2016  # the needle is the hook's literal text
-if ! grep -qF 'cd -P "$CLAUDE_PROJECT_DIR"' "$noscope" && [ -z "$(set_minus "$clause_paths" "$(path_set < "$noscope")")" ] && bash -n "$noscope"; then
-    ok "the fixture lacks the scope clause, keeps every clause 1 path, and still parses"
-else
-    bad "the no-scope fixture is not the hook the row needs" "scope clause still present, a clause 1 path lost, or it does not parse"
-fi
-v="$(run_sgate "$gate_block")"
-if [ "$v" = "hooks-stale" ] && grep -qF 'gate:project-scope' "$scratch/sgate.err" && [ -z "$(path_set < "$scratch/sgate.err")" ]; then
-    ok "a hook with today's marker terms and no scope clause reports hooks-stale, naming gate:project-scope alone"
-else
-    bad "a hook without the scope clause is not reported stale by its sentinel" "verdict [$v]; stderr: $(cat "$scratch/sgate.err")"
-fi
-# Apparatus: the same row with GATE_SENTINELS emptied must go back to the
-# pre-#592 answer, or the row above is not measuring the list.
-v="$(run_sgate "${gate_block//GATE_SENTINELS=\"project-scope\"/GATE_SENTINELS=\"\"}")"
-if [ "$v" = "hooks-lock-present" ]; then
-    ok "apparatus: with GATE_SENTINELS emptied, the same fixture reads current again"
-else
-    bad "apparatus: emptying GATE_SENTINELS did not change the verdict" "got [$v]"
-fi
+cut="$sproj/.claude/hooks/enforce-classification.sh"
+while IFS= read -r sname; do
+    [ -n "$sname" ] || continue
+    awk -v s="# gate: $sname" '$0 == s { skip = 1 } skip { if ($0 == "fi") skip = 0; next } { print }' \
+        <<<"$hook_block" > "$cut"
+    if ! grep -qxF -- "# gate: $sname" "$cut" && [ "$(grep -c '' < "$cut")" -lt "$(grep -c '' <<<"$hook_block")" ] \
+        && [ -z "$(set_minus "$clause_paths" "$(path_set < "$cut")")" ] && bash -n "$cut"; then
+        ok "the fixture lacks the $sname clause, keeps every clause 1 path, and still parses"
+    else
+        bad "the fixture without $sname is not the hook the row needs" "its clause is still present, a clause 1 path was lost, or it does not parse"
+    fi
+    v="$(run_sgate "$gate_block")"
+    if [ "$v" = "hooks-stale" ] && [ "$(sed -n 's/^missing: *//p' "$scratch/sgate.err")" = "gate:$sname" ]; then
+        ok "a hook with today's marker terms and no $sname clause reports hooks-stale, naming gate:$sname alone"
+    else
+        bad "a hook without the $sname clause is not reported stale by its sentinel alone" "verdict [$v]; stderr: $(cat "$scratch/sgate.err")"
+    fi
+    # Apparatus: the same row with GATE_SENTINELS emptied must go back to the
+    # pre-#592 answer, or the row above is not measuring the list.
+    v="$(run_sgate "$(awk '/^GATE_SENTINELS="/ { on = 1; print "GATE_SENTINELS=\"\"" } on { if (/"$/) on = 0; next } { print }' <<<"$gate_block")")"
+    if [ "$v" = "hooks-lock-present" ]; then
+        ok "apparatus: with GATE_SENTINELS emptied, the fixture without $sname reads current again"
+    else
+        bad "apparatus: emptying GATE_SENTINELS did not change the verdict for the fixture without $sname" "got [$v]"
+    fi
+done <<<"$hook_sentinels"
 
 printf '\n---\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

@@ -2285,7 +2285,7 @@ merge_case() {  # $1 = shell, $2 = clean | ordinary | compound | resolved | topi
     esac
     case "$kind" in
         compound)
-            assert_eq "delta is a /compound entry — do not re-recommend /compound; the exit is /closeout" "$verdict" \
+            assert_eq "delta is a /compound entry — do not re-recommend /compound; the exit is /closeout, or Stop here on a Stamp-only branch" "$verdict" \
                 "$sh: Phase 4's /compound check: a lesson and a clean merge from the base is a /compound entry, not code"
             # Control: the three-dot diff, which the empty placeholder reads, names the base's file.
             assert_eq "" "$(cd "$r" && env -u BASE_REF SCOPE_FROM="$stamped" "$sh" -c "$(fill_resolution "$compound_template" "")" 2>&1)" \
@@ -2337,6 +2337,23 @@ merge_case() {  # $1 = shell, $2 = clean | ordinary | compound | resolved | topi
 for kind in clean ordinary compound resolved topic octopus old-git; do
     merge_case bash "$kind"
     if [[ "$have_zsh" == yes ]]; then merge_case zsh "$kind"; fi
+done
+
+# -----------------------------------------------------------------------------
+
+section "delta re-run: each fix commit is asked whether it added what its finding did not call for"
+
+# A fix can close its finding by adding a mechanism inside a file the finding
+# named, and the footprint check reads file names only (fix-findings/SKILL.md
+# Step 1), so the re-run's per-commit questions are where that new surface is
+# read. The paragraph is one physical line; this reads it whole.
+delta_para="$(grep -F -- '**On a delta re-run, the delta is the subject and the tree is still readable.**' "$premerge_skill")"
+[[ -n "$delta_para" ]] || fatal "no delta re-run paragraph in $premerge_skill"
+for want in "the third" "construct, rule or check" "literal"; do
+    case "$delta_para" in
+        *"$want"*) assert_eq ok ok "the delta re-run paragraph names: $want" ;;
+        *) assert_eq "a paragraph naming '$want'" "absent" "the delta re-run paragraph names: $want" ;;
+    esac
 done
 
 # -----------------------------------------------------------------------------
