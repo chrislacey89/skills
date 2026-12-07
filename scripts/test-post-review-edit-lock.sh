@@ -1917,7 +1917,7 @@ section "14. /execute Step 0 judges the lock by the flag, on the github backend 
 # re-run of /execute on the stamped branch removed that branch's own lock as
 # "left over". The flag is written the same way on both backends, so Step 0
 # reads the branch from it, and for a flag written before it carried one, asks
-# whether its head= is in this branch's history. The flag here is written by
+# whether its head= is this checkout's HEAD. The flag here is written by
 # /pre-merge's own write, and Step 0's block runs as documented.
 step0_lock="$(fenced_bash_block execute/SKILL.md 'review lock kept' || true)"
 [ -n "$step0_lock" ] || fatal "no review-lock block found in execute/SKILL.md Step 0"
