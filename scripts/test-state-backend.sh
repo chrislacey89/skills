@@ -1085,6 +1085,14 @@ runo "$SP" work close "$n1" --not-planned
 runo "$SP" work close "$n1"
 runo "$SP" work view "$n1" --json
 check "a plain close replaces the reason" null "$(printf '%s' "$out" | jq -r .close_reason)"
+runo "$SP" work create --kind slice --body-file "$tmp/sbody.md"; n3="$out"
+runo "$SP" work close "$n3" --superseded-by "$n2"
+runo "$SP" work close "$n3" --not-planned
+runo "$SP" work view "$n3" --json
+check "a later --not-planned close replaces an earlier --superseded-by" "null not-planned" "$(printf '%s' "$out" | jq -r '"\(.superseded_by) \(.close_reason)"')"
+runo "$SP" work close "$n3" --superseded-by "$n2"
+runo "$SP" work view "$n3" --json
+check "a later --superseded-by close replaces an earlier --not-planned" "$n2 null" "$(printf '%s' "$out" | jq -r '"\(.superseded_by) \(.close_reason)"')"
 ub "$SP"
 case $'\n'"$out"$'\n' in *$'\n'"$n2"$'\n'*) ok "a blocker closed plainly is met" ;; *) bad "a blocker closed plainly is met" "$out" ;; esac
 check "close_reason leaves the sidecar clean" "" "$(git -C "$SS" status --porcelain)"
@@ -1388,6 +1396,15 @@ gate "with no local branch, the gate reads the remote-tracking ref" W-2 "takeabl
 git -C "$P" update-ref -d refs/remotes/origin/slice-1
 gate "a built blocker whose branch resolves to no ref is blocked" W-2 'blocked [{"id":"W-1","state":"built"}]'
 check "the gate and work list --unblocked agree there" "" "$(cd "$P" && bash "$SC" work list --unblocked)"
+# A blocker closed --not-planned was never built: --unblocked does not count it
+# met, and the gate must not either, or /execute builds on work that does not exist.
+(cd "$P" && bash "$SC" work create --kind slice --body-file "$tmp/xslice.md" >/dev/null)                    # W-3
+(cd "$P" && bash "$SC" work create --kind slice --blocked-by W-3 --body-file "$tmp/xslice.md" >/dev/null)   # W-4
+(cd "$P" && bash "$SC" work close W-3 --not-planned >/dev/null)
+gate "a blocker closed as not planned is blocked, naming it not-planned" W-4 'blocked [{"id":"W-3","state":"not-planned"}]'
+check "the gate and work list --unblocked agree on it" "" "$(cd "$P" && bash "$SC" work list --unblocked)"
+(cd "$P" && bash "$SC" work close W-3 >/dev/null)
+gate "the same blocker closed plainly is met" W-4 "takeable ever_wired=1 comments=0"
 clean "the built-blocker gate leaves the project clean" "$P"
 P="$gate_p"
 

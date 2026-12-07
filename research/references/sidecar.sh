@@ -123,8 +123,8 @@
 # number. decomposed_into and blocked_by are replaced on every set, never
 # appended to; a set blocked_by is validated as create's is, and refused when
 # it would make a cycle. close --not-planned writes close_reason: not-planned,
-# which any later close or state set removes; a blocker closed that way stays
-# unmet. edit compares byte counts against the body it read
+# which any later close or state set removes, as a later close removes an
+# earlier superseded_by; a blocker closed that way stays unmet. edit compares byte counts against the body it read
 # and refuses a shorter one. A body may not contain a comment heading, because
 # the reader splits on it.
 # The id regex is WORK_ID_RE, the one docs/state-backend.md states.
@@ -2442,7 +2442,7 @@ work_close() {
     fi
     # shellcheck disable=SC2016  # $-names are jq variables
     work_rewrite "$id" "sidecar: work close $id" \
-        '.fm.state = "closed" | del(.fm.close_reason)
+        '.fm.state = "closed" | del(.fm.close_reason, .fm.superseded_by)
          | if $s == "" then . else .fm.superseded_by = $s end
          | if $r == "" then . else .fm.close_reason = $r end' --arg s "$sup" --arg r "$np"
 }

@@ -124,7 +124,7 @@ ST='{}'
 while IFS= read -r b; do
   [ -n "$b" ] || continue
   BJ="$(bash "$SC" work view "$b" --json)" || BJ=null
-  s="$(jq -r '.state // empty' <<<"$BJ")"
+  s="$(jq -r 'if .state == "closed" and .close_reason == "not-planned" then "not-planned" else .state // empty end' <<<"$BJ")"
   if [ "$s" = built ]; then
     # Met where its commits are: its branch is checked out, or that branch's tip
     # (refs/heads/<branch>, then refs/remotes/origin/<branch>) is an ancestor of HEAD.
@@ -144,7 +144,7 @@ Each verdict takes the action listed above, with these differences:
 - **`unknown`** — `work view` failed, or the item's `id`, `state`, `body`, `comments`, or `blocked_by` did not come back. Same rule: re-run once, never proceed on it.
 - **`closed [...]`** — the item's `state` is `closed`. The list names its `pr` field when one is recorded. Same rule: stop and name it.
 - **`undecomposed-prd`** — the item's `kind` is `prd` and `decomposed_into` is empty. The kind field decides, not the body's headings: a PRD whose body lacks the shaped-pitch headings is still undecomposed, and a slice never is (`work set` refuses `decomposed_into` on one). `/prd-to-issues` §8 writes that field, and `work set` replaces it on every write, so there is no "most recent comment" to pick.
-- **`blocked [...]`** — names each blocker id with its state. A blocker that cannot be read prints as `unreadable` and gates like an open one, the same rule `work list --unblocked` applies to an id that does not exist. A blocker that is `built` on this branch, or on a branch this one contains, is met, as `work list --unblocked` meets it: its commits are already under this slice. A `built` blocker anywhere else is named as `built` and gates, because its commits are not here to build on.
+- **`blocked [...]`** — names each blocker id with its state. A blocker that cannot be read prints as `unreadable` and gates like an open one, the same rule `work list --unblocked` applies to an id that does not exist. A blocker closed `--not-planned` prints as `not-planned` and gates, as it does in `work list --unblocked`: it was never built. A blocker that is `built` on this branch, or on a branch this one contains, is met, as `work list --unblocked` meets it: its commits are already under this slice. A `built` blocker anywhere else is named as `built` and gates, because its commits are not here to build on.
 - **`in-flight [...]`** — the item's `pr` field is set. A sidecar has no `closedByPullRequestsReferences`, so the field is the only signal, and it carries no branch to compare with the current one. When the PR it names is the one this branch opened, continue; otherwise the GraphQL rule applies.
 - **`takeable ever_wired=<k> comments=<m>`** — `ever_wired` counts every `blocked_by` id. Unlike on GitHub, `0` is a real empty list: `/prd-to-issues` writes `blocked_by` with the slice, so there is no pre-wiring repo for it to be confused with.
 
