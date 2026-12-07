@@ -481,6 +481,43 @@ Report the end state in one short block. If any check fails, say which and stop 
 ### 9. Hand off
 
 - If a durable lesson emerged from this work and was **not** already captured on the PR (per the PR-attachable `/compound` model), invoke `/compound` now, except when Step 5's check printed its `project-dir:` line, where Step 5 says how it is named instead. If the lesson already rode the PR, say so and skip it. `/closeout` never captures lessons itself.
+- A teammate's review may hold such a lesson that this session never saw: `/respond-to-review` marks threads in its sidecar record as compound candidates (its Step 4 defines the mark). This block, the one `/compound` Phase 1 runs, lists them with the merged PR's number in place of `<pr-number>`. It writes nothing, except that `sidecar.sh path` creates the empty `review-responses/` folder when it is missing:
+
+  ```bash
+  SC="<this skill's directory>/references/sidecar.sh"
+  PR=<pr-number>
+  MARK='- **Compound candidate:** '
+  ERR="$(mktemp)"
+  if ! DIR="$(bash "$SC" path review-responses 2>"$ERR")"; then
+    if grep -q '^SIDECAR MISS' "$ERR"; then
+      echo "compound candidates: none marked"
+    else
+      echo "compound candidates: the sidecar could not be read"; cat "$ERR" >&2
+    fi
+  elif case "$PR" in ''|*[!0-9]*) true ;; *) false ;; esac; then
+    echo "compound candidates: no PR number, no record read"
+  elif [ ! -f "$DIR/pr-$PR.md" ]; then
+    echo "compound candidates: none marked"
+  elif ! LIST="$(awk -v mark="$MARK" '
+      /^## Round [0-9]+ — / { id = "" }
+      /^### [0-9]+\. .* — [^ ]+$/ { head = substr($(0), 5) }
+      /^<!-- thread: id=[^ ]+ / {
+        id = $(3); sub(/^id=/, "", id)
+        if (!(id in at)) order[++n] = id
+        at[id] = head
+      }
+      id != "" && index($(0), mark) == 1 { cand[id] = substr($(0), length(mark) + 1) }
+      END { for (i = 1; i <= n; i++) if (index(cand[order[i]], "yes — ") == 1) print at[order[i]] " — " cand[order[i]] }' "$DIR/pr-$PR.md")"; then
+    echo "compound candidates: the record for PR $PR could not be read"
+  elif [ -z "$LIST" ]; then
+    echo "compound candidates: none marked"
+  else
+    printf '%s\n' "$LIST"
+  fi
+  rm -f "$ERR"
+  ```
+
+  A listed thread is information for the judgment in the bullet above, never on its own a reason to invoke `/compound`.
 - Closing the PRD and any remaining slice issues, and confirming the research artifact's frontmatter still reflects what shipped (superseding with a new dated artifact if a version bumped), is the cleanup prose in `SYSTEM-OVERVIEW.md` Step 9 — name it as the remaining tail work (on the `sidecar` backend Step 3 has already closed the merged slice's work item, and the PRD is closed only on the user's confirm); do not perform research-artifact supersession from here.
 
 ## Common Rationalizations
