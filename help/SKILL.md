@@ -44,7 +44,7 @@ echo "base=$BASE_BRANCH ref=$BASE_REF"
 git log --oneline "$BASE_REF..HEAD"
 ```
 
-Do not hardcode `main` or `master` — not every repo uses them (Skill Kit's own repo uses `prod`, and many others use `develop`, `trunk`, or a team-specific name). `base-ref` answers with the sidecar's declared `base_ref` when there is one, and otherwise the remote's default. When it exits nonzero it has found no base: relay its stderr and ask the user for the base branch name before continuing.
+Do not hardcode `main` or `master` — not every repo uses them (Skill Kit's own repo uses `prod`, and many others use `develop`, `trunk`, or a team-specific name). `base-ref` answers with this branch's open PR's target or its work item's recorded `base` when it has one, then the sidecar's declared `base_ref`, and otherwise the remote's default. When it exits nonzero it has found no base: relay its stderr and ask the user for the base branch name before continuing.
 
 **Phase 1b — gather the snapshot (run in parallel, each call independent):**
 

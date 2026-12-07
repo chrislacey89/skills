@@ -268,9 +268,11 @@
 # follows. A PR base that resolves to no ref exits 1, as a declared one does.
 # Next, the base recorded on the work items not closed whose branch is the
 # one checked out (/execute writes it on a slice branched from a sibling's
-# branch): items that record different bases exit 1 naming each, and a base
-# that no longer resolves (its PR merged and the branch was pruned) is named
-# on stderr and falls through. A work store that cannot be read exits 1.
+# branch): a base is spent once every item whose branch it is is closed, and
+# falls through silently; items that record different bases exit 1 naming
+# each; a base that no longer resolves (its PR merged and the branch was
+# pruned) is named on stderr and falls through; an item that does not parse is
+# skipped. A work store that cannot be listed exits 1.
 # --no-pr skips both reads, for a caller asking for the repo's base rather
 # than this branch's target (/init-pipeline's base_ref question).
 # Otherwise a declared base_ref wins. A sidecar miss, or a sidecar with no
@@ -1275,17 +1277,24 @@ base_ref_answer() {
 
 # work_base <sc>: the base recorded on the work items not closed whose branch
 # is the one checked out, as "<ids> <name>" (ids comma-joined), or nothing.
-# Refuses when they record different bases, or when the store cannot be read.
+# A base is spent, and left out, when every item whose branch it is is closed:
+# the parent slice merged, though its branch may still resolve. An item that
+# does not parse is skipped. Refuses when the bases left disagree, or when the
+# store cannot be listed.
 work_base() {
     local cur all got
     cur="$(pgit branch --show-current 2>/dev/null)"
     [ -n "$cur" ] || return 0
     WORK_DIR="$1/work"
-    all="$(work_all_fm base-ref)" || exit 1
+    all="$(work_all_fm base-ref --skip-unreadable)" || exit 1
     [ -n "$all" ] || return 0
     # shellcheck disable=SC2016  # $-names are jq variables
     got="$(printf '%s\n' "$all" | jq -rs --arg br "$cur" '
-        map(select(type == "object" and .branch == $br and .state != "closed" and (.base | type) == "string" and .base != ""))
+        map(select(type == "object")) as $all
+        | def spent($b): [$all[] | select(.branch == $b)] | length > 0 and all(.[]; .state == "closed");
+        $all
+        | map(select(.branch == $br and .state != "closed" and (.base | type) == "string" and .base != ""))
+        | map(select(spent(.base) | not))
         | sort_by(.id | ltrimstr("W-") | tonumber)
         | if length == 0 then empty
           elif (map(.base) | unique | length) > 1 then "DISAGREE " + (map("\(.id) (\(.base))") | join(", "))
@@ -2326,14 +2335,19 @@ work_dir_listable() {
 # per line. A file that does not parse is refused with its path, never skipped:
 # an item left out of a listing reads as an item that is not there.
 work_all_fm() {
-    local verb="$1" f one
+    local verb="$1" skip="${2:-}" f one
     [ -d "$WORK_DIR" ] || return 0
     work_dir_listable "$verb" "$WORK_DIR"
     for f in "$WORK_DIR"/W-*.md; do
         [ -f "$f" ] || continue
         # A parse failure is the assignment's exit status, never a word in the
         # output: an item's own frontmatter (a milestone, a pr URL) can say anything.
-        one="$(work_jq -Rsc "$WORK_JQ parse_work | .fm" "$f")" || refuse "$verb: $f does not parse"
+        # --skip-unreadable leaves such an item out instead of refusing.
+        if [ "$skip" = --skip-unreadable ]; then
+            one="$(work_jq -Rsc "$WORK_JQ parse_work | .fm" "$f" 2>/dev/null)" || continue
+        else
+            one="$(work_jq -Rsc "$WORK_JQ parse_work | .fm" "$f")" || refuse "$verb: $f does not parse"
+        fi
         printf '%s\n' "$one"
     done
 }
@@ -2384,8 +2398,15 @@ work_set() {
         # an item without the field has, and takes the choice back.
         pr_mode) case "$value" in pr|none) ;; *) die_usage "work set: pr_mode must be pr or none" ;; esac ;;
         branch) [ -n "$value" ] || die_usage "work set: branch needs a value" ;;
-        # The rule base-ref reads it with: a branch name that resolves now.
-        base) base_ref_of "$value" >/dev/null 2>&1 || refuse "work set refused: base must be a branch that resolves, as origin/<name> or <name>: $value" ;;
+        # The rule base-ref reads it with: a branch name that resolves now. ""
+        # deletes the field, for a stack whose parent has merged.
+        base)
+            [ "$kind" = slice ] || refuse "work set refused: base is for slices, which are branched from a sibling's branch; $id is a $kind"
+            if [ -n "$value" ]; then
+                [ "$value" != "$(work_jq -Rsr "$WORK_JQ parse_work | .fm.branch // empty" "$WORK_DIR/$id.md")" ] \
+                    || refuse "work set refused: base $value is $id's own branch, so its review range would be empty"
+                base_ref_of "$value" >/dev/null 2>&1 || refuse "work set refused: base must be a branch that resolves, as origin/<name> or <name>: $value"
+            fi ;;
         reviewed_sha|start_sha)
             printf '%s' "$value" | grep -qxE '[0-9a-f]{40}' || refuse "work set refused: $field must be 40 lowercase hex characters: $value" ;;
         *) die_usage "work set: field must be state, maturity, decomposed_into, blocked_by, pr, pr_mode, branch, base, reviewed_sha, or start_sha" ;;
@@ -2394,6 +2415,8 @@ work_set() {
         # Replaced, never appended to: the reader always sees the latest list.
         # shellcheck disable=SC2016  # $-names are jq variables
         work_rewrite "$id" "sidecar: work set $id $field" '.fm[$k] = ($v | split(",") | map(select(length > 0)))' --arg k "$field" --arg v "$value"
+    elif [ "$field" = base ] && [ -z "$value" ]; then
+        work_rewrite "$id" "sidecar: work set $id base" 'del(.fm.base)'
     elif [ "$field" = state ]; then
         # A state set is not a close with a reason: it drops the one recorded.
         # shellcheck disable=SC2016  # $-names are jq variables

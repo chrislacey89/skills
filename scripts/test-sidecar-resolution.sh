@@ -956,6 +956,43 @@ sbrun work set "$SB2" state open
 sbrun work set "$SB2" base feat-a
 sbrun base-ref
 check "two items that agree: their base" "0 origin/feat-a" "$rc $out"
+sbrun work set "$SB1" base feat-b
+check "work set base refuses the item's own branch (the range would be empty)" 1 "$rc"
+contains "…saying why" "own branch, so its review range would be empty" "$err"
+sbrun work create --kind prd --body-file "$SB/body"; SBP="$out"
+sbrun work set "$SBP" base feat-a
+check "work set base refuses a PRD" 1 "$rc"
+contains "…saying why" "slices" "$err"
+# One item the store cannot parse does not stop every caller of base-ref.
+printf 'not a work item\n' > "$SB_ROOT/sb/work/W-900.md"
+sbrun base-ref
+check "an unreadable item is skipped by the base read" "0 origin/feat-a" "$rc $out"
+check "…with nothing on stderr" "" "$err"
+rm -f "$SB_ROOT/sb/work/W-900.md"
+# The parent slice built on feat-a squash-merged and its item closed, while
+# feat-a still resolves (no prune, no auto-delete): the recorded base is spent.
+sbrun work create --kind slice --body-file "$SB/body"; SBA="$out"
+sbrun work set "$SBA" branch feat-a
+sbrun work close "$SBA"
+sbrun base-ref
+check "a base whose every item is closed falls through to the declared base_ref" "0 origin/develop" "$rc $out"
+check "…silently" "" "$err"
+sbrun profile
+contains "…and profile names the source it used" "Base ref: origin/develop (the declared base_ref)" "$out"
+sbrun work create --kind slice --body-file "$SB/body"; SBA2="$out"
+sbrun work set "$SBA2" branch feat-a
+sbrun base-ref
+check "a base with one closed and one open item on it is still live" "0 origin/feat-a" "$rc $out"
+sbrun work close "$SBA2"
+sbrun work set "$SB1" base ""
+check "work set base \"\" exits 0" 0 "$rc"
+sbrun work view "$SB1" --json
+check "…and deletes the field" absent "$(printf '%s' "$out" | jq -r '.base // "absent"')"
+check "…leaving no base line in the file" 0 "$(grep -c '^base:' "$SB_ROOT/sb/work/$SB1.md")"
+sbrun work set "$SB2" base ""
+sbrun work set "$SB1" base feat-a
+sbrun work set "$SB2" base feat-a
+sbrun work set "$SBA" state open
 git -C "$SB/up" branch -q -d feat-a
 git -C "$SB/clone" fetch -q --prune origin
 sbrun base-ref
