@@ -151,26 +151,30 @@ The teardown is destructive; verify it is safe first (self-guard). All of these 
 - [ ] The feature branch is fully pushed — `git status` shows no unpushed commits, and `git log @{u}..` is empty.
 - [ ] A PR exists for this branch and is mergeable (`mergeable` is `MERGEABLE`; `mergeStateStatus` is not `BLOCKED`/`DIRTY`).
 - [ ] Required checks are green and review is approved (`reviewDecision` is `APPROVED`, or the repo does not require review and the user has explicitly accepted).
-- [ ] The PR targets the repo's base, or a branch whose own PR has not merged. A stacked PR (one `/execute` branched from a sibling slice's branch) keeps targeting that branch after the sibling's PR merges, and the three checks above still pass, so merging it would land it on a branch that never reaches the base. The block below reads the PR's base and the base branch's merged PR ([gh pr list](https://cli.github.com/manual/gh_pr_list)) and writes nothing:
+- [ ] The PR targets the repo's base, or a branch that has not merged as it stands. A stacked PR (one `/execute` branched from a sibling slice's branch) keeps targeting that branch after the sibling's PR merges, and the three checks above still pass, so merging it would land it on a branch that never reaches the base. The block below reads the PR's base, that branch's tip here, and the merged PRs whose head is that branch ([gh pr list](https://cli.github.com/manual/gh_pr_list), whose JSON fields include `headRefOid`). It stops only when the tip is a merged PR's head commit or an ancestor of it ([git merge-base --is-ancestor](https://git-scm.com/docs/git-merge-base)), so a long-lived branch that merged once and has moved on, a reused branch name, or a fork's branch of the same name does not stop it. It writes nothing:
 
 ```bash
-# stacked-base check: does this PR target a branch whose own PR already merged? Read-only.
+# stacked-base check: is this PR's base branch, as it stands, a PR head that already merged? Read-only.
 SC="<this skill's directory>/references/sidecar.sh"
-REPO_BASE="$(bash "$SC" base-ref --name --no-pr)" || { echo "stacked-base check could not run: cannot read the repo's base" >&2; exit 1; }
-PR_BASE="$(gh pr view <number> --json baseRefName -q .baseRefName)" && [ -n "$PR_BASE" ] || { echo "stacked-base check could not run: cannot read the PR's base" >&2; exit 1; }
-if [ "$PR_BASE" = "$REPO_BASE" ]; then
-  echo "stacked-base check: the PR targets $REPO_BASE"
-else
-  MERGED="$(gh pr list --head "$PR_BASE" --state merged --json number -q '.[].number')" || { echo "stacked-base check could not run: cannot list the PRs whose head is $PR_BASE" >&2; exit 1; }
-  if [ -n "$MERGED" ]; then
-    echo "stop: this PR targets $PR_BASE, whose PR #$(printf '%s' "$MERGED" | head -n 1) already merged. Retarget it with: gh pr edit <number> --base $REPO_BASE, then re-run /pre-merge, since the diff against $REPO_BASE differs, then /closeout." >&2
+unread() { echo "stacked-base check unread: ${1}; check the PR's base by hand"; exit 0; }
+REPO_BASE="$(bash "$SC" base-ref --name --no-pr)" || unread "cannot read the repo's base"
+PR_BASE="$(gh pr view <number> --json baseRefName -q .baseRefName)" && [ -n "$PR_BASE" ] || unread "cannot read the PR's base"
+if [ "$PR_BASE" = "$REPO_BASE" ]; then echo "stacked-base check: the PR targets $REPO_BASE"; exit 0; fi
+TIP="$(git rev-parse -q --verify "refs/remotes/origin/$PR_BASE^{commit}" || git rev-parse -q --verify "refs/heads/$PR_BASE^{commit}")" \
+  || unread "$PR_BASE resolves to no commit here; run git fetch origin"
+MERGED="$(gh pr list --head "$PR_BASE" --state merged --json number,headRefOid -q '.[] | "\(.number) \(.headRefOid)"')" \
+  || unread "cannot list the merged PRs whose head is $PR_BASE"
+while read -r N OID; do
+  [ -n "$N" ] || continue
+  if [ "$TIP" = "$OID" ] || git merge-base --is-ancestor "$TIP" "$OID" 2>/dev/null; then
+    echo "stop: this PR targets $PR_BASE, which merged as PR #$N and has not moved since. Retarget it with: gh pr edit <number> --base $REPO_BASE, then re-run /pre-merge, since the diff against $REPO_BASE differs, then /closeout. On the sidecar backend, also clear the slice's recorded base: bash $SC work set <W-n> base \"\"" >&2
     exit 1
   fi
-  echo "stacked-base check: the PR targets $PR_BASE, whose own PR has not merged"
-fi
+done <<<"$MERGED"
+echo "stacked-base check: the PR targets $PR_BASE, which no merged PR carries as it stands"
 ```
 
-  A `stop:` line is a failed precondition: relay it, and leave the retarget to the human ([gh pr edit](https://cli.github.com/manual/gh_pr_edit)). A `could not run` line is not a pass: on a forge `gh` cannot reach it always prints one, so say so in the report and let the human check the PR's base before going on.
+  A `stop:` line is a failed precondition: relay it, and leave the retarget to the human ([gh pr edit](https://cli.github.com/manual/gh_pr_edit)). An `unread` line does not stop the closeout, and it is not a pass: on a forge `gh` cannot reach it always prints one, so name it in the report and let the human check the PR's base before going on.
 
 If any precondition fails, stop and report which one — do not merge or remove anything. A failed precondition is a signal to return to review, not to force through. When the one that failed is review — `reviewDecision` is `CHANGES_REQUESTED` — the route back is `/respond-to-review`: it checks each comment against the code, the human decides what to fix and what to push back on, and the fixes go through `/fix-findings` and a `/pre-merge` re-run before `/closeout` is run again.
 

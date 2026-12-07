@@ -115,7 +115,7 @@ case "$*" in
     "pr view 7 --json baseRefName -q .baseRefName")
         [ "${GH_FAIL:-}" = base ] && { echo "stub gh: cannot reach the forge" >&2; exit 1; }
         printf '%s\n' "$GH_BASE" ;;
-    "pr list --head "*" --state merged --json number -q .[].number")
+    "pr list --head "*" --state merged --json number,headRefOid -q "*)
         [ "${GH_FAIL:-}" = list ] && { echo "stub gh: cannot reach the forge" >&2; exit 1; }
         [ -z "${GH_MERGED:-}" ] || printf '%s\n' "$GH_MERGED" ;;
     *) echo "stub gh: unexpected call: $*" >&2; exit 1 ;;
@@ -402,6 +402,13 @@ if [ -n "$stack_block" ]; then ok "Step 2 stacked-base block found"; else bad "S
 SB_REPO="$tmp/stackbase"
 git init -q "$SB_REPO"
 git -C "$SB_REPO" commit -q --allow-empty -m root
+git -C "$SB_REPO" checkout -q -b feat-a
+git -C "$SB_REPO" commit -q --allow-empty -m a1
+SB_A1="$(git -C "$SB_REPO" rev-parse HEAD)"
+git -C "$SB_REPO" commit -q --allow-empty -m a2
+SB_A2="$(git -C "$SB_REPO" rev-parse HEAD)"
+git -C "$SB_REPO" branch -q feat-a-stale "$SB_A1"
+git -C "$SB_REPO" checkout -q -
 mkdir -p "$tmp/no-sidecars"
 run_stack() {
     local b="${stack_block//<number>/7}" ph="<this skill's directory>/references/sidecar.sh"
@@ -417,19 +424,29 @@ for sh in bash zsh; do
     run_stack feat-a "" "" "$sh"
     check "[$sh] a stacked PR whose base PR is open passes" 0 "$rc"
     has "[$sh] …having asked for the merged PR whose head is the base" "$(cat "$tmp/calls")" "pr list --head feat-a --state merged"
-    run_stack feat-a 5 "" "$sh"
-    check "[$sh] a stacked PR whose base PR merged stops" 1 "$rc"
+    run_stack feat-a "5 $SB_A2" "" "$sh"
+    check "[$sh] a stacked PR whose base merged at its current tip stops" 1 "$rc"
     has "[$sh] …naming the merged base PR" "$out" "#5"
     has "[$sh] …and the retarget command" "$out" "gh pr edit 7 --base main"
     has "[$sh] …and the re-review" "$out" "/pre-merge"
+    has "[$sh] …and how to clear the recorded base" "$out" 'work set <W-n> base ""'
     hasnt "[$sh] …and writes nothing to the forge" "$(cat "$tmp/calls")" "pr edit"
+    run_stack feat-a-stale "5 $SB_A2" "" "$sh"
+    check "[$sh] a base whose tip is an ancestor of the merged head stops" 1 "$rc"
+    run_stack feat-a "3 $SB_A1" "" "$sh"
+    check "[$sh] an integration branch that moved on since its old merged PR passes" 0 "$rc"
+    has "[$sh] …with a pass line" "$out" "stacked-base check: the PR targets feat-a"
+    run_stack no-such-branch "5 $SB_A2" "" "$sh"
+    check "[$sh] a base whose tip does not resolve here does not stop" 0 "$rc"
+    has "[$sh] …and says the check is unread" "$out" "stacked-base check unread"
+    hasnt "[$sh] …and no pass line" "$out" "stacked-base check: the PR targets"
     run_stack feat-a "" base "$sh"
-    check "[$sh] the PR's base cannot be read: exit nonzero" 1 "$rc"
-    has "[$sh] …saying the check could not run" "$out" "stacked-base check could not run"
+    check "[$sh] the PR's base cannot be read: no stop" 0 "$rc"
+    has "[$sh] …saying the check is unread" "$out" "stacked-base check unread"
     hasnt "[$sh] …and no pass line" "$out" "stacked-base check: the PR targets"
     run_stack feat-a "" list "$sh"
-    check "[$sh] the base branch's PRs cannot be listed: exit nonzero" 1 "$rc"
-    has "[$sh] …saying the check could not run" "$out" "stacked-base check could not run"
+    check "[$sh] the base branch's PRs cannot be listed: no stop" 0 "$rc"
+    has "[$sh] …saying the check is unread" "$out" "stacked-base check unread"
     hasnt "[$sh] …and no pass line" "$out" "stacked-base check: the PR targets"
 done
 
