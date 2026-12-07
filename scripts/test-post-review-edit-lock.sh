@@ -1595,6 +1595,25 @@ fill_block() {
     printf '%s' "${b//<pr-number>/1}"
 }
 
+# Every other site that clears the classification markers, and /execute Step 0's
+# release check. A site that deletes .post-review-edit deletes the only record of
+# a release on the github backend, so each must move it aside to the name Step 6
+# moves it to, read here from Step 6's own mv rather than typed.
+# shellcheck disable=SC2016  # `$CLAUDE_PROJECT_DIR` is the literal text being searched for, not an expansion
+pending_rel="$(sed -n 's|.*mv -f "[^"]*" "\$CLAUDE_PROJECT_DIR/\([^"]*\)".*|\1|p' <<<"$tdd_marker_remove")"
+[ -n "$pending_rel" ] || fatal "no mv of the release record found in /execute Step 6's marker removal"
+ff_marker_remove="$(fenced_bash_block fix-findings/SKILL.md 'rm -f.*tdd-active' || true)"
+[ -n "$ff_marker_remove" ] || fatal "no classification-marker removal found in fix-findings/SKILL.md"
+# /hackathon's block sits inside a numbered step, indented three spaces.
+hk_marker_remove="$(awk '
+    /^   ```bash$/          { buf = ""; on = 1; next }
+    on && /^   ```$/        { if (buf ~ /rm -f.*tdd-active/) { printf "%s", buf; exit } on = 0; next }
+    on                      { buf = buf substr($0, 4) "\n" }
+' hackathon/SKILL.md)"
+[ -n "$hk_marker_remove" ] || fatal "no classification-marker removal found in hackathon/SKILL.md"
+step0_release="$(fenced_bash_block execute/SKILL.md 'release in progress' || true)"
+[ -n "$step0_release" ] || fatal "no release-record block found in execute/SKILL.md Step 0"
+
 release_bin="$scratch/release-bin"
 mkdir -p "$release_bin"
 # A gh that serves one PR body out of a file, and takes an edit of it.
@@ -1615,7 +1634,7 @@ STUB
 chmod +x "$release_bin/gh"
 
 release_round_trip() {  # $1 = shell, $2 = backend
-    local sh="$1" backend="$2" at="[$1, $2]" r root body stamped rel_out before rc released_rel edited m left
+    local sh="$1" backend="$2" at="[$1, $2]" r root body stamped rel_out before rc released_rel edited m left out
     r="$scratch/release-$sh-$backend"
     root="$r.sidecars"
     body="$r.body"
@@ -1643,6 +1662,25 @@ release_round_trip() {  # $1 = shell, $2 = backend
             printf '## Summary\n\nbody\n\n<!-- reviewed-at: %s -->\n' "$1" > "$body"
         fi
         r_run "$sh" -c "$(fill_block "$(fill_reviewed "$blk" "$1")")" >/dev/null 2>&1
+    }
+    # r_moved_aside <label> <block> — the block, run with a release record on
+    # disk, leaves it whole at Step 6's name, where stamp released still reads it.
+    # It runs in a checkout that does not ignore .claude/, as one set up before
+    # /init-pipeline § 6 reserved that name, so the moved record must not show
+    # as untracked: git worktree remove refuses a worktree holding one.
+    r_moved_aside() {
+        cp "$r/.git/info/exclude" "$r.exclude"
+        : > "$r/.git/info/exclude"
+        r_run "$sh" -c "$2" >/dev/null 2>&1 || assert_eq 0 1 "$at $1 runs"
+        assert_eq "gone|same" "$([ -e "$r/$released_rel" ] && echo left || echo gone)|$(cmp -s "$r.record" "$r/$pending_rel" && echo same || echo lost)" \
+            "$at $1 moves the release record to $pending_rel"
+        assert_eq "1|" "$(grep -cxF -- "$pending_rel" "$r/.git/info/exclude" || true)|$(r_git status --porcelain --untracked-files=all -- "$pending_rel")" \
+            "$at $1 adds the moved record to info/exclude, so it is not untracked"
+        cp "$r.exclude" "$r/.git/info/exclude"
+        assert_eq "$stamped" "$(r_run bash "$sidecar_sh" stamp released feature 2>/dev/null || true)" \
+            "$at after $1, stamp released still prints the released head"
+        rm -f "$r/$pending_rel"
+        cp "$r.record" "$r/$released_rel"
     }
     r_hook() {
         local home="$proj"
@@ -1740,6 +1778,37 @@ release_round_trip() {  # $1 = shell, $2 = backend
     printf 'export const x = 2\n' > "$r/src/service.ts"
     r_git commit -q --no-verify -am "the requested edit"
     edited="$(r_git rev-parse HEAD)"
+    # The record lasts until the re-stamp on every path, not only Step 6's.
+    cp "$r/$released_rel" "$r.record"
+    r_moved_aside "/execute Step 6" "$tdd_marker_remove"
+    r_moved_aside "/fix-findings' report step" "$ff_marker_remove"
+    r_moved_aside "/hackathon's rung cleanup" "$hk_marker_remove"
+    out="$(r_run "$sh" -c "$step0_release" 2>&1)"
+    assert_eq "yes|1" "$([ -f "$r/$released_rel" ] && echo yes)|$(grep -c 'release in progress' <<<"$out" || true)" \
+        "$at /execute Step 0 leaves a release record that names the checked-out branch"
+    r_git switch -q -c elsewhere
+    out="$(r_run "$sh" -c "$step0_release" 2>&1)"
+    assert_eq "no|1" "$([ -f "$r/$released_rel" ] && echo yes || echo no)|$(grep -c 'feature' <<<"$out" || true)" \
+        "$at /execute Step 0 on another branch clears it, and says which branch it named"
+    r_git switch -q feature
+    cp "$r.record" "$r/$released_rel"
+    # /execute Step 6 runs after the edit's commit and before the re-review. It
+    # clears the classification markers, and the release is one of them, but
+    # on the github backend that file is the release's only record: its reason
+    # and head have to reach the re-run (pre-merge/SKILL.md Phase 1 step 4).
+    r_run "$sh" -c "$tdd_marker_remove" >/dev/null 2>&1 || assert_eq 0 1 "$at /execute Step 6's cleanup runs"
+    r_hook
+    assert_eq 2 "$hook_status" "$at after Step 6: the hook refuses, as with no marker"
+    assert_eq "$stamped" "$(r_run bash "$sidecar_sh" stamp released feature 2>/dev/null || true)" \
+        "$at after Step 6: stamp released still prints the released head"
+    assert_eq 'the user asked for a "copy" change' "$(r_run bash "$sidecar_sh" stamp released feature --reason 2>/dev/null || true)" \
+        "$at after Step 6: stamp released --reason still prints the reason"
+    # Another branch's release in the hook's file does not hide this branch's
+    # moved record: each of the two files is read for the branch asked.
+    sed 's/^branch=.*/branch=other/' "$r.record" > "$r/$released_rel"
+    assert_eq "$stamped" "$(r_run bash "$sidecar_sh" stamp released feature 2>/dev/null || true)" \
+        "$at another branch's record in $released_rel: stamp released still reads $pending_rel"
+    rm -f "$r/$released_rel"
     assert_eq "review scope: post-stamp delta, from $stamped" \
         "$(r_run "$sh" -c "$(fill_block "$scope_step")" 2>/dev/null | grep '^review scope:' || true)" \
         "$at the next review starts at the released head"
@@ -1751,6 +1820,8 @@ release_round_trip() {  # $1 = shell, $2 = backend
         if [ -e "$r/$m" ]; then left="$left$m "; fi
     done
     assert_eq "" "$left" "$at the re-stamp removes the release marker"
+    assert_eq "$stamp_rel" "$(find "$r/.claude" -type f | sed "s|^$r/||")" \
+        "$at after the re-stamp the stamp flag is the only file left, so the release's record ends there"
     r_hook
     assert_eq 2 "$hook_status" "$at re-stamped: the hook refuses again"
     assert_eq "" "$(r_run bash "$sidecar_sh" stamp released feature 2>/dev/null || echo failed)" \
@@ -1884,7 +1955,122 @@ release_subdir
 
 # -----------------------------------------------------------------------------
 
-section "14. the skip marker counts only while its record holds"
+section "14. /execute Step 0 judges the lock by the flag, on the github backend too"
+
+# Step 0 keeps a review lock that belongs to the checked-out branch and removes
+# one left over from another. It used to ask the sidecar's stamp, which exists
+# only on the sidecar backend: on github the stamp is the PR body's marker, so a
+# re-run of /execute on the stamped branch removed that branch's own lock as
+# "left over". The flag is written the same way on both backends, so Step 0
+# reads the branch from it, and for a flag written before it carried one, asks
+# whether its head= is this checkout's HEAD. The flag here is written by
+# /pre-merge's own write, and Step 0's block runs as documented.
+step0_lock="$(fenced_bash_block execute/SKILL.md 'review lock kept' || true)"
+[ -n "$step0_lock" ] || fatal "no review-lock block found in execute/SKILL.md Step 0"
+step0_lock="${step0_lock//<this skill\'s directory>\/references\/sidecar.sh/$sidecar_sh}"
+
+step0_case() {  # $1 = shell
+    local sh="$1" r="$scratch/step0-$1" reviewed out
+    git init -q -b main "$r"
+    printf '.claude/\n' > "$r/.git/info/exclude"
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" commit -q --allow-empty --no-verify -m "base $r"
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q -c feature
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" commit -q --allow-empty --no-verify -m "feature"
+    reviewed="$(git -C "$r" rev-parse HEAD)"
+    # shellcheck disable=SC2329,SC2317  # called by name below
+    s_run() {
+        ( cd "$r" && GIT_CONFIG_GLOBAL="$sc_gitconfig" SKILL_KIT_SIDECAR_ROOT="$r.sidecars" \
+            SKILL_KIT_RESEARCH_ARCHIVE="$scratch/archive" CLAUDE_PROJECT_DIR="$r" \
+            CLAUDE_CODE_SESSION_ID=session-stamper REVIEWED_SHA="$reviewed" "$sh" -c "$1" 2>&1 )
+    }
+    assert_eq github "$(s_run "bash '$sidecar_sh' backend stamp")" "[$sh] fixture: backend stamp answers github"
+    s_run "$stamp_write" >/dev/null
+    assert_eq "branch=feature" "$(grep '^branch=' "$r/$stamp_rel" 2>/dev/null || true)" \
+        "[$sh] /pre-merge's flag names the branch it stamped"
+    cp "$r/$stamp_rel" "$r.flag"
+
+    out="$(s_run "$step0_lock")"
+    assert_eq yes "$([ -f "$r/$stamp_rel" ] && echo yes || echo no)" "[$sh] on the stamped branch, Step 0 keeps its lock"
+    case "$out" in
+        *"review lock kept"*"session-stamper"*"stamp release feature"*) assert_eq ok ok "[$sh] …and says who locked it and how to release it" ;;
+        *) assert_eq "a kept line naming session-stamper and stamp release feature" "$out" "[$sh] …and says who locked it and how to release it" ;;
+    esac
+    # The profile goes into every brief, so a sub-agent handed one is told the
+    # branch is locked, by whom and since when, before its first edit is refused.
+    out="$(s_run "bash '$sidecar_sh' profile")"
+    case "$(grep '^Review lock:' <<<"$out" || true)" in
+        *"feature"*"session-stamper"*) assert_eq ok ok "[$sh] sidecar.sh profile prints the lock, its branch and who made it" ;;
+        *) assert_eq "a Review lock: line naming feature and session-stamper" "$out" "[$sh] sidecar.sh profile prints the lock, its branch and who made it" ;;
+    esac
+    assert_eq "" "$(grep '^Review lock:' <<<"$out" | grep -e 'not the checked-out' -e '/fix-findings' || true)" \
+        "[$sh] …on its own branch with no fix run, the line adds neither caveat"
+    # A fixer and a breaker are handed the profile while .fix-findings-active
+    # holds the lock open for them; the line must not read as a shut lock.
+    touch "$r/$fixer_rel"
+    out="$(s_run "bash '$sidecar_sh' profile")"
+    assert_eq "1|1" "$(grep -c '^Review lock:' <<<"$out" || true)|$(grep '^Review lock:' <<<"$out" | grep -c 'open for /fix-findings' || true)" \
+        "[$sh] while .fix-findings-active exists, the one lock line says the lock is open for /fix-findings"
+    rm -f "$r/$fixer_rel"
+
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q -c next main
+    out="$(s_run "bash '$sidecar_sh' profile")"
+    assert_eq 1 "$(grep '^Review lock:' <<<"$out" | grep -c 'feature.*not the checked-out branch next' || true)" \
+        "[$sh] a flag left by another branch: the line says it is not the checked-out branch's"
+    out="$(s_run "$step0_lock")"
+    assert_eq no "$([ -f "$r/$stamp_rel" ] && echo yes || echo no)" "[$sh] on another branch, the same lock is removed"
+    case "$out" in
+        *"review lock removed"*"feature"*"session-stamper"*"left over"*) assert_eq ok ok "[$sh] …and says whose lock it was and which branch it named" ;;
+        *) assert_eq "a removed line naming session-stamper and feature" "$out" "[$sh] …and says whose lock it was and which branch it named" ;;
+    esac
+    out="$(s_run "bash '$sidecar_sh' profile")"
+    assert_eq "1|" "$(grep -c '^## Repo profile' <<<"$out" || true)|$(grep '^Review lock:' <<<"$out" || true)" \
+        "[$sh] with no lock, sidecar.sh profile prints its block and no lock line"
+
+    # A flag with no branch= line (written before the flag carried one) or an
+    # empty one (a stamp on a detached HEAD) names no branch, so only a HEAD
+    # equal to its head= keeps it. An ancestor test would keep it on the base
+    # after a --no-ff merge of the reviewed branch, and on every branch cut from
+    # there, and print a stamp release for a branch that has no stamp.
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q -c merged main
+    GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" merge -q --no-ff --no-verify -m "merge feature" feature
+    local form
+    for form in absent empty; do
+        if [ "$form" = absent ]; then
+            grep -v '^branch=' "$r.flag" > "$r.oldflag"
+        else
+            sed 's/^branch=.*/branch=/' "$r.flag" > "$r.oldflag"
+        fi
+        cp "$r.oldflag" "$r/$stamp_rel"
+        GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q feature
+        out="$(s_run "$step0_lock")"
+        assert_eq yes "$([ -f "$r/$stamp_rel" ] && echo yes || echo no)" "[$sh] branch= $form, head= is HEAD: the lock is kept"
+        case "$out" in
+            *"names"*) assert_eq "a kept line that does not say the flag names a branch" "$out" "[$sh] …and the kept line says it carries no branch" ;;
+            *"review lock kept: it carries no branch, and its head is this checkout's HEAD"*"session-stamper"*) assert_eq ok ok "[$sh] …and the kept line says it carries no branch" ;;
+            *) assert_eq "a kept line saying it carries no branch" "$out" "[$sh] …and the kept line says it carries no branch" ;;
+        esac
+        GIT_CONFIG_GLOBAL="$sc_gitconfig" git -C "$r" switch -q merged
+        out="$(s_run "$step0_lock")"
+        assert_eq no "$([ -f "$r/$stamp_rel" ] && echo yes || echo no)" \
+            "[$sh] branch= $form, on the base after a --no-ff merge of the reviewed branch: the lock is removed"
+        case "$out" in
+            *"review lock removed"*"carries no branch"*"session-stamper"*) assert_eq ok ok "[$sh] …and the removed line says it carries no branch" ;;
+            *) assert_eq "a removed line saying it carries no branch" "$out" "[$sh] …and the removed line says it carries no branch" ;;
+        esac
+    done
+}
+step0_case bash
+if command -v zsh >/dev/null 2>&1; then
+    step0_case zsh
+elif [ -n "${CI:-}" ]; then
+    assert_eq "zsh on PATH" "zsh absent" "the Step 0 lock rows ran under zsh (CI is set, so a missing zsh fails)"
+else
+    printf '  SKIP zsh is not on PATH, so the Step 0 lock rows ran under bash only\n'
+fi
+
+# -----------------------------------------------------------------------------
+
+section "15. the skip marker counts only while its record holds"
 
 # The skip marker is the one classification marker the gated session writes
 # itself, by hand, with no skill in between. Before it carried a record, the
@@ -2074,7 +2260,7 @@ done
 
 # -----------------------------------------------------------------------------
 
-section "15. a file git ignores is not gated, and a tracked one under it still is"
+section "16. a file git ignores is not gated, and a tracked one under it still is"
 
 # The project-scope clause lets through a file outside $CLAUDE_PROJECT_DIR as
 # no business of either clause. A file inside it that git ignores is the same

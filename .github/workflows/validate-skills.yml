@@ -166,6 +166,10 @@ jobs:
       - name: Run widened-domain tell contract suite
         run: bash scripts/test-widened-domain-tell.sh
 
+      # /tdd defines red as an assertion failure and carries a branch for a test runner that cannot start; /execute's Review Notes name the tests never seen red.
+      - name: Run tdd red contract suite
+        run: bash scripts/test-tdd-red-contract.sh
+
       - name: Run canon-coverage contract suite
         run: bash scripts/test-canon-coverage.sh
         # NOTE: this run SKIPS the rendered-page check — site/dist does not exist
