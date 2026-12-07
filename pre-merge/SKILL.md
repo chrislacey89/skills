@@ -624,6 +624,8 @@ When ready, merge the PR at <PR-URL>.
 
 **Lesson lookup line.** Print the line Phase 1 step 5 kept, once, after the three tiers and outside them, in author-mode and loop-mode. It is information, not a finding: it carries no number or tier, never blocks, is not a ledger row, and is never written into the PR body or a PR comment.
 
+**Skip record line.** When the stamp block below prints a `.claude/.tdd-skipped` record, show its `reason=` and `wrote=` lines in this report after the three tiers, as information like the lesson lookup line: the change skipped `/tdd` for those files.
+
 **Scope Notes (only when a PRD with slice issues was provided):**
 
 After the three-tier findings, note any significant scope drift between the planned decomposition and the actual diff:
@@ -697,6 +699,8 @@ PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
 mkdir -p "$PROJECT_DIR/.claude" && printf 'by=%s\nat=%s\nhead=%s\nbranch=%s\n' "$CLAUDE_CODE_SESSION_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$REVIEWED_SHA" "$(git branch --show-current)" > "$PROJECT_DIR/.claude/.review-stamped"
 # A stamped branch carries no classification marker. /execute Step 6 removes
 # them, but a session that reached this review some other way may still hold one.
+# Print what any of them recorded first, so a skipped /tdd reaches the report.
+grep -H . "$PROJECT_DIR/.claude/.tdd-active" "$PROJECT_DIR/.claude/.tdd-skipped" "$PROJECT_DIR/.claude/.lfg-active" "$PROJECT_DIR/.claude/.post-review-edit" 2>/dev/null || true
 rm -f "$PROJECT_DIR/.claude/.tdd-active" "$PROJECT_DIR/.claude/.tdd-skipped" "$PROJECT_DIR/.claude/.lfg-active" "$PROJECT_DIR/.claude/.post-review-edit"
 # A moved stamp release record ends here (references/state-backend.md).
 rm -f "$PROJECT_DIR/.claude/.release-pending"
@@ -762,6 +766,8 @@ PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
 mkdir -p "$PROJECT_DIR/.claude" && printf 'by=%s\nat=%s\nhead=%s\nbranch=%s\n' "$CLAUDE_CODE_SESSION_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$REVIEWED_SHA" "$(git branch --show-current)" > "$PROJECT_DIR/.claude/.review-stamped"
 # A stamped branch carries no classification marker. /execute Step 6 removes
 # them, but a session that reached this review some other way may still hold one.
+# Print what any of them recorded first, so a skipped /tdd reaches the report.
+grep -H . "$PROJECT_DIR/.claude/.tdd-active" "$PROJECT_DIR/.claude/.tdd-skipped" "$PROJECT_DIR/.claude/.lfg-active" "$PROJECT_DIR/.claude/.post-review-edit" 2>/dev/null || true
 rm -f "$PROJECT_DIR/.claude/.tdd-active" "$PROJECT_DIR/.claude/.tdd-skipped" "$PROJECT_DIR/.claude/.lfg-active" "$PROJECT_DIR/.claude/.post-review-edit"
 # A moved stamp release record ends here (references/state-backend.md).
 rm -f "$PROJECT_DIR/.claude/.release-pending"
