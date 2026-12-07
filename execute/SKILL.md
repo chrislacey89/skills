@@ -945,6 +945,8 @@ Present the checklist:
 
 Leave the states-and-arrivals item out of the checklist for a slice that shows no records to a user, the way the design-reference item is left out when none is declared.
 
+On the final QA slice of a feature that shows records, `/exploratory-qa` may already have run in its own session. Its debrief stays sealed until this checklist is done: write what you covered to that run's `human-coverage.md` first, then open the debrief and compare the two passes as that skill's *After the run* section says.
+
 **Review-cadence note.** The states-and-arrivals item was added on principle grounds (Hendrickson, *Explore It!* ch. 6–7 and App. 2; Ammann & Offutt, *Introduction to Software Testing* ch. 4 and 7; Zeller, *Why Programs Fail* ch. 4), not from a pack-internal incident. If after ~10 HITL slices that show records it never surfaces a state or arrival path the acceptance-criteria walk missed, remove it.
 
 #### Code Quality

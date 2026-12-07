@@ -148,6 +148,9 @@ jobs:
       - name: Run git guardrail contract suite
         run: bash scripts/test-git-guardrails.sh
 
+      - name: Run exploratory-qa guard contract suite
+        run: bash scripts/test-exploratory-qa-guard.sh
+
       - name: Run compound clustering single-source suite
         run: bash scripts/test-compound-clustering-single-source.sh
 
