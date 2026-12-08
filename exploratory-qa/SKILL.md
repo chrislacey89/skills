@@ -172,8 +172,7 @@ what is disposable, and only a person writes it:
   optional fields blank, and filled then cleared; each variant; hostile-format
   values.
 - `env_allow` lists variables preflight would otherwise refuse, when they are
-  known safe. A Claude Code session's shell carries `CLAUDE_CODE_MESSAGING_TOKEN`,
-  which matches the credential pattern; list it here before the first run.
+  known safe.
 
 **2. The brief.** Write `<sidecar>/exploratory-qa/brief.md` for this feature:
 the PRD's body, the final QA issue's plan, the PRD's Never and Always rules
