@@ -26,7 +26,7 @@
 #   sidecar.sh profile   (the repo-facts block a brief pastes: base ref, verify commands, hazards, conventions, and the review lock when one is on)
 #   sidecar.sh base-ref [--name] [--no-pr]   (the base branch: a ref safe as a range endpoint, or with --name the bare branch name; --no-pr skips the open PR's base and the work item's)
 #   sidecar.sh range [<W-n>]   (the commits a slice's review covers: <start_sha>..HEAD, or <base-ref>..HEAD)
-#   sidecar.sh path <research|solutions|review-responses|handoffs>
+#   sidecar.sh path <research|solutions|review-responses|handoffs|exploratory-qa>
 #   sidecar.sh solutions-dirs   (prints, one per line, the directories to search for lessons; no sidecar needed)
 #   sidecar.sh relate <path-to-other-checkout>   (links one project outside the group for related-solutions-dirs; prints the key stored)
 #   sidecar.sh related-solutions-dirs   (prints, one per line, the group's and the linked projects' solutions dirs; no sidecar needed)
@@ -1583,8 +1583,8 @@ cmd_relate() {
 
 cmd_path() {
     local sc
-    [ $# -eq 1 ] || die_usage "usage: sidecar.sh path <research|solutions|review-responses|handoffs>"
-    case "$1" in research|solutions|review-responses|handoffs) ;; *) die_usage "path: expected research, solutions, review-responses, or handoffs, got: $1" ;; esac
+    [ $# -eq 1 ] || die_usage "usage: sidecar.sh path <research|solutions|review-responses|handoffs|exploratory-qa>"
+    case "$1" in research|solutions|review-responses|handoffs|exploratory-qa) ;; *) die_usage "path: expected research, solutions, review-responses, handoffs, or exploratory-qa, got: $1" ;; esac
     sc="$(do_resolve)" || exit 1
     mkdir -p "$sc/$1" || refuse "path: cannot create $sc/$1"
     printf '%s\n' "$sc/$1"
@@ -2037,7 +2037,7 @@ cmd_fixrun() {
 
 # Every skill in the pack, by directory name. scripts/test-guest-footprint.sh
 # fails when a directory with a SKILL.md is missing from it.
-PACK_SKILLS="api-design-review closeout compound correct-course create-milestone design-an-interface excavate execute fix-findings git-guardrails-claude-code handoff hackathon help improve-codebase-architecture improve-pipeline init-pipeline lfg mermaid prd-to-issues pre-merge prototype qa re-pitch request-refactor-plan research respond-to-review setup-pre-commit setup-ralph-loop shape tdd triage-issue ts-audit ubiquitous-language visual-recap walk-commits write-a-prd"
+PACK_SKILLS="api-design-review closeout compound correct-course create-milestone design-an-interface excavate execute exploratory-qa fix-findings git-guardrails-claude-code handoff hackathon help improve-codebase-architecture improve-pipeline init-pipeline lfg mermaid prd-to-issues pre-merge prototype qa re-pitch request-refactor-plan research respond-to-review setup-pre-commit setup-ralph-loop shape tdd triage-issue ts-audit ubiquitous-language visual-recap walk-commits write-a-prd"
 
 cmd_footprint() {
     local range log names accept=""

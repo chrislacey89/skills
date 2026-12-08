@@ -10,6 +10,8 @@ sources:
     - "Release It! — Michael Nygard"
     - "Growing Object-Oriented Software, Guided by Tests — Freeman & Pryce"
     - "Clean Code — Robert C. Martin"
+    - "Explore It! — Elisabeth Hendrickson"
+    - "Introduction to Software Testing — Ammann & Offutt"
 ---
 
 # Execute
@@ -938,7 +940,14 @@ Present the checklist:
 #### Behavior Review
 - [ ] Feature works as expected when manually exercised (browser, terminal, API)
 - [ ] Edge cases and error states behave correctly
+- [ ] *(Only when this slice shows records to a user.)* Check it with one example of each state the feature treats differently: none, one and many records; a record whose optional fields are blank, or were filled and then cleared; each variant. Seed any the fixtures don't produce. One example per state, not every combination. For a web page, also reach it the ways users do: from a scrolled or filtered list, with back and forward, by refreshing, from a bookmarked or pasted link. If the target branch has moved since the work started, run these checks again after merging it.
 - [ ] No regressions in adjacent functionality
+
+Leave the states-and-arrivals item out of the checklist for a slice that shows no records to a user, the way the design-reference item is left out when none is declared.
+
+On the final QA slice of a feature that shows records, `/exploratory-qa` may already have run in its own session. Its debrief stays sealed until this checklist is done: write what you covered to that run's `human-coverage.md` first, then open the debrief and compare the two passes as that skill's *After the run* section says.
+
+**Review-cadence note.** The states-and-arrivals item was added on principle grounds (Hendrickson, *Explore It!* ch. 6–7 and App. 2; Ammann & Offutt, *Introduction to Software Testing* ch. 4 and 7; Zeller, *Why Programs Fail* ch. 4), not from a pack-internal incident. If after ~10 HITL slices that show records it never surfaces a state or arrival path the acceptance-criteria walk missed, remove it.
 
 #### Code Quality
 - [ ] Diff reviewed — no debug code, console.logs, or commented-out blocks left behind

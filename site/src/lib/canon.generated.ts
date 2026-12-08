@@ -111,6 +111,7 @@ export const canon: CanonWork[] = [
 		citations: [
 			{ skill: "closeout", tier: "secondary" },
 			{ skill: "execute", tier: "secondary" },
+			{ skill: "exploratory-qa", tier: "secondary" },
 			{ skill: "pre-merge", tier: "secondary" },
 		],
 	},
@@ -171,6 +172,7 @@ export const canon: CanonWork[] = [
 		type: "book",
 		citations: [
 			{ skill: "excavate", tier: "secondary" },
+			{ skill: "exploratory-qa", tier: "secondary" },
 			{ skill: "fix-findings", tier: "primary" },
 			{ skill: "pre-merge", tier: "secondary" },
 		],
@@ -182,6 +184,16 @@ export const canon: CanonWork[] = [
 		type: "book",
 		citations: [
 			{ skill: "visual-recap", tier: "secondary" },
+		],
+	},
+	{
+		full: "Explore It! — Elisabeth Hendrickson",
+		title: "Explore It!",
+		author: "Elisabeth Hendrickson",
+		type: "book",
+		citations: [
+			{ skill: "execute", tier: "secondary" },
+			{ skill: "exploratory-qa", tier: "primary" },
 		],
 	},
 	{
@@ -250,6 +262,7 @@ export const canon: CanonWork[] = [
 		author: "Ammann & Offutt",
 		type: "book",
 		citations: [
+			{ skill: "execute", tier: "secondary" },
 			{ skill: "fix-findings", tier: "secondary" },
 			{ skill: "tdd", tier: "secondary" },
 		],
@@ -290,6 +303,15 @@ export const canon: CanonWork[] = [
 		type: "book",
 		citations: [
 			{ skill: "ts-audit", tier: "secondary" },
+		],
+	},
+	{
+		full: "Noise — Daniel Kahneman, Olivier Sibony & Cass R. Sunstein",
+		title: "Noise",
+		author: "Daniel Kahneman, Olivier Sibony & Cass R. Sunstein",
+		type: "book",
+		citations: [
+			{ skill: "exploratory-qa", tier: "secondary" },
 		],
 	},
 	{
@@ -543,6 +565,7 @@ export const canon: CanonWork[] = [
 		author: "Adam Shostack",
 		type: "book",
 		citations: [
+			{ skill: "exploratory-qa", tier: "secondary" },
 			{ skill: "write-a-prd", tier: "secondary" },
 		],
 	},

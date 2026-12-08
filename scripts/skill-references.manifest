@@ -68,6 +68,7 @@ docs/state-backend.md      fix-findings
 docs/state-backend.md      lfg
 init-pipeline/scripts/sidecar.sh  compound
 init-pipeline/scripts/sidecar.sh  excavate
+init-pipeline/scripts/sidecar.sh  exploratory-qa
 init-pipeline/scripts/sidecar.sh  hackathon
 init-pipeline/scripts/sidecar.sh  help
 init-pipeline/scripts/sidecar.sh  lfg
