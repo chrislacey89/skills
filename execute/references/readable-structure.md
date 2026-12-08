@@ -1,20 +1,22 @@
 # Readable structure for new code
 
-Six defaults for the code a pipeline run writes. A reader who opens a file
+Seven defaults for the code a pipeline run writes. A reader who opens a file
 should meet one job and the point of the file before its details. A reader at
 a call site should be able to tell what each argument is, which behavior the
 call selects, whether it writes, and what has to be called first, without
-opening the function.
+opening the function. A reader inside a function that picks one result from
+a value should see one branch per value.
 
 This file is the canonical statement. `/execute` Step 3 points at it for the
 author-time defaults, and `/pre-merge`'s Readable structure review dimension
-points at it for the review-time check. Neither restates its thresholds, its
-exceptions, or its examples — `docs/restated-claims.md` is the standing account
+points at it for the review-time check. `/tdd`'s refactoring candidates point
+at default 7 for the shape of a decision. None of them restates its thresholds,
+its exceptions, or its examples — `docs/restated-claims.md` is the standing account
 of why a rule stated at two operative sites drifts.
 
 ## Scope
 
-These limits hold for all six defaults.
+These limits hold for all seven defaults.
 
 - **The repo's own conventions win.** A pattern is the team's when it is
   written down or when the established code shows it across the repo. Written
@@ -376,19 +378,150 @@ is in the arguments (*Clean Code* ch. 17, G31).
 **Stays as it is.** An order the framework or the language owns: a component
 lifecycle, a test's setup hooks, open and close around a resource.
 
+## The function body
+
+### 7. One flat lookup for a decision
+
+**Default.** A function the change defines that picks one of several results
+from a value (a status, a kind, a channel) branches **once**, with the
+language's flat lookup: a `switch` that returns from every case, a `match`
+expression, or a lookup object when every result is a plain value. A guard for
+missing input may sit above the lookup.
+
+- **Each case is a plain value, a call, or a simple conditional.** The
+  conditional's test is one comparison or one call, and both of its results
+  are plain values. A test that needs `&&` or `||` becomes a named boolean
+  function.
+- **Never put a lookup inside a lookup.** A case that needs its own decision
+  calls a named function.
+- **That function is guard clauses that end on the main path.** Each guard
+  screens out one case and returns; the last line is the normal result. A
+  guard clause belongs where its condition covers every line below it.
+- **Don't flatten the whole decision into a run of early returns.** One lookup
+  shows the decision's shape, one result per value, where a list of returns
+  hides it.
+
+**Avoid**, a lookup nested in a lookup, with compound conditions:
+
+```ts
+function refundDecision(order: Order): RefundDecision {
+  switch (order.status) {
+    case "placed":
+      return "cancel";
+    case "shipped":
+      switch (true) {
+        case order.carrierScan === null && !order.giftWrapped:
+          return "recall";
+        case order.carrierScan !== null && order.daysInTransit > 5:
+          return "refundOnReturn";
+        default:
+          return "notRefundable";
+      }
+    case "delivered":
+      return order.returnWindowOpen && !order.finalSale ? "refundOnReturn" : "notRefundable";
+    default:
+      return "notRefundable";
+  }
+}
+```
+
+**Avoid**, the same decision as a run of early returns:
+
+```ts
+function refundDecision(order: Order): RefundDecision {
+  if (order.status === "placed") return "cancel";
+  if (order.status === "delivered" && order.returnWindowOpen && !order.finalSale) return "refundOnReturn";
+  if (order.status !== "shipped") return "notRefundable";
+  if (order.carrierScan === null && !order.giftWrapped) return "recall";
+  if (order.carrierScan !== null && order.daysInTransit > 5) return "refundOnReturn";
+  return "notRefundable";
+}
+```
+
+**Prefer:**
+
+```ts
+function refundDecision(order: Order): RefundDecision {
+  switch (order.status) {
+    case "placed":
+      return "cancel";
+    case "shipped":
+      return shippedRefund(order);
+    case "delivered":
+      return canReturn(order) ? "refundOnReturn" : "notRefundable";
+    case "cancelled":
+    case "returned":
+      return "notRefundable";
+    default: {
+      const unhandled: never = order.status;
+      return unhandled;
+    }
+  }
+}
+
+function shippedRefund(order: Order): RefundDecision {
+  if (order.carrierScan === null) {
+    return order.giftWrapped ? "notRefundable" : "recall";
+  }
+  if (order.daysInTransit <= 5) {
+    return "notRefundable";
+  }
+
+  return "refundOnReturn";
+}
+
+function canReturn(order: Order): boolean {
+  return order.returnWindowOpen && !order.finalSale;
+}
+```
+
+The nested form makes the reader hold the outer value in mind while working
+through the inner decision. Boswell and Foucher name that cost: each level of
+nesting pushes a condition onto the reader's mental stack, and a ternary is
+for the simplest cases only (*The Art of Readable Code* ch. 7). The run of
+returns has no nesting, but `if (order.status !== "shipped")` sits partway
+down, so the reader cannot tell which of the lines after it it still covers.
+Fowler and Beck place a guard clause where it screens out a case for the rest
+of the function (*Refactoring*, 2nd ed., ch. 10, Replace Nested Conditional
+with Guard Clauses; *Implementation Patterns*, "Guard Clause"). One lookup at
+the top, with each case's own decision in a named function, keeps the
+function at one level of abstraction (*Clean Code* ch. 3, "Switch
+Statements").
+
+**Where the language changes the form.** The default is about the shape, not
+the keyword. Use the language's own flat lookup: `match` in PHP 8, Rust,
+Python 3.10+, and Kotlin's `when`; a returning `switch` in JavaScript,
+TypeScript, Java, C#, and Go; `case` in shell. Where every result is a plain
+value, a lookup object or map is the flattest form.
+
+**Exceptions.**
+
+- **Two cases.** A decision between two results is an `if`/`else` or a single
+  conditional, not a lookup.
+- **A repo convention.** The Scope section's rule holds: the repo's written
+  conventions, and a layout its established code shows across the repo, win.
+- **A total-function check.** Where the language checks that a `switch` over
+  a closed type covers every case (the `never` default in `/tdd`'s
+  refactoring reference, § Discipline), keep that check. The flat lookup is
+  what makes it possible.
+
 ## Sources
 
 - Robert C. Martin, *Clean Code*: ch. 3 "Functions" (the Stepdown Rule,
-  function arguments, flag arguments, side effects, Command Query Separation),
+  function arguments, flag arguments, side effects, Command Query Separation,
+  switch statements and one level of abstraction per function),
   ch. 5 "Formatting" (the newspaper metaphor, vertical ordering, team rules),
   ch. 10 "Classes" (one reason to change), ch. 17 "Smells and Heuristics" (F3,
   Flag Arguments; G15, Selector Arguments; G20, Function Names Should Say What
   They Do; G31, Hidden Temporal Couplings; G35, Keep Configurable Data at High
   Levels; N7, Names Should Describe Side-Effects).
 - Martin Fowler, *Refactoring* (2nd ed.): ch. 6 "A First Set of Refactorings"
-  (Introduce Parameter Object).
+  (Introduce Parameter Object), ch. 10 "Simplifying Conditional Logic"
+  (Replace Nested Conditional with Guard Clauses).
+- Kent Beck, *Implementation Patterns*: "Guard Clause".
 - John Ousterhout, *A Philosophy of Software Design*: ch. 9 "Better Together
   Or Better Apart?".
 - Dustin Boswell and Trevor Foucher, *The Art of Readable Code*: ch. 4
-  "Aesthetics" (consistent ordering), ch. 10 "Extracting Unrelated
+  "Aesthetics" (consistent ordering), ch. 7 "Making Control Flow
+  Easy to Read" (nesting, the ternary operator), ch. 10 "Extracting Unrelated
   Subproblems".
