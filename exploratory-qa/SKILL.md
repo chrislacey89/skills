@@ -190,8 +190,11 @@ database.
 **4. The session.** Start a fresh Claude Code session in the worktree with a
 scrubbed environment: prefix your usual launch command with
 `env -i HOME="$HOME" PATH="$PATH" TERM="$TERM"`. Where the Playwright MCP server
-is configured, give it `--isolated` and `--allowed-origins` matching the
-profile. Then type `/exploratory-qa` as its own message.
+is configured, give it `--isolated`, `--allowed-origins` matching the
+profile, and `--output-dir` set to `<sidecar>/exploratory-qa/runs/` (the folder
+`bash "$SC" path exploratory-qa` prints, plus `/runs/`; create it before
+launching if it does not exist, so every run's `debrief/` sits under an allowed
+root). Then type `/exploratory-qa` as its own message.
 
 ## Process (the guarded session)
 
