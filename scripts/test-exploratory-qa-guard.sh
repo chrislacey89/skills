@@ -25,6 +25,9 @@
 #   8. eqa.sh preflight: each check fails on its own
 
 set -uo pipefail
+# A git hook runs this suite with GIT_DIR set; unset, so fixtures cannot write
+# into the hook's repo (scratch-git-repos-inherit-the-hook-git-dir-2026-09-17.md).
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 skill_dir="$repo_root/exploratory-qa"
