@@ -311,7 +311,7 @@ Beck's *Two Hats* (TDD, refactoring-catalog): refactor and feature-add are two h
 - **A flag argument.** A function the diff adds takes a boolean, or another selector value, whose job is to pick which behavior runs, and falls under none of the reference's exceptions.
 - **A name that hides a write.** A function the diff adds has a name that reads as a question or a lookup, and its body writes somewhere the reference counts as a side effect. A name that says it writes is not a finding.
 - **A hidden call order.** The diff adds steps that work in one order only, and nothing in their signatures carries that order. Steps that pass each result to the next are not a finding, and neither is an order the reference leaves to the framework or the language.
-- **A nested or flattened decision.** A function the diff adds puts a lookup inside a lookup, or a compound condition in a case, or spreads a decision over one value across a run of early returns, and falls under none of the reference's exceptions.
+- **A nested or flattened decision.** A function the diff adds breaks the shape that [references/readable-structure.md](references/readable-structure.md) § 7 sets for a decision, and falls under none of the exceptions that reference states.
 
 **Severity: Suggestion, never Concern.** The code works either way, and each default has exceptions a reviewer can misjudge. A pattern that fires stays a Suggestion however many times it fires in one diff.
 
