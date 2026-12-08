@@ -180,6 +180,10 @@ case "$TOOL" in
         # against the workspace root; hold it to the same rule as Write.
         fn="$(field filename)"
         [ -z "$fn" ] || debrief_path_only "browser_$action filename" "$fn"
+        # Without a filename take_screenshot saves page-{timestamp}.png into the
+        # server's output directory, which this guard cannot place under debrief/.
+        [ "$action" != take_screenshot ] || [ -n "$fn" ] \
+            || deny "browser_take_screenshot needs an absolute filename under $RUN/debrief/"
         case "$action" in
             navigate)
                 need_preflight

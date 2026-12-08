@@ -194,7 +194,7 @@ write_profile '.'
 # -----------------------------------------------------------------------------
 section "5. browser and other tools"
 
-for t in snapshot click type fill_form navigate_back take_screenshot console_messages network_requests wait_for; do
+for t in snapshot click type fill_form navigate_back console_messages network_requests wait_for; do
     check "browser_$t is allowed" 0 "$(verdict "mcp__plugin_playwright_playwright__browser_$t" '{}')"
 done
 for t in take_screenshot snapshot console_messages network_requests network_request find; do
@@ -204,6 +204,8 @@ for t in take_screenshot snapshot console_messages network_requests network_requ
     check "browser_$t with an absolute path outside debrief/" 2 "$(verdict "$tool" "$(jq -nc --arg p "$RUN/preflight.ok" '{filename: $p}')")"
     check "browser_$t filename with a .. segment" 2 "$(verdict "$tool" "$(jq -nc --arg p "$RUN/debrief/../x" '{filename: $p}')")"
 done
+check "browser_take_screenshot with no filename is refused" 2 "$(verdict mcp__plugin_playwright_playwright__browser_take_screenshot '{}')"
+check "browser_take_screenshot with an empty filename is refused" 2 "$(verdict mcp__plugin_playwright_playwright__browser_take_screenshot '{"filename":""}')"
 check "browser_drop with no paths is allowed" 0 "$(verdict mcp__plugin_playwright_playwright__browser_drop '{"element":"zone"}')"
 check "browser_drop with paths is refused" 2 "$(verdict mcp__plugin_playwright_playwright__browser_drop '{"element":"zone","paths":["/Users/x/.ssh/id_rsa"]}')"
 check "browser tools under another server name are matched too" 0 "$(verdict mcp__playwright__browser_snapshot '{}')"
