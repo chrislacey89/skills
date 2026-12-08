@@ -449,8 +449,13 @@ function refundDecision(order: Order): RefundDecision {
       return shippedRefund(order);
     case "delivered":
       return canReturn(order) ? "refundOnReturn" : "notRefundable";
-    default:
+    case "cancelled":
+    case "returned":
       return "notRefundable";
+    default: {
+      const unhandled: never = order.status;
+      return unhandled;
+    }
   }
 }
 
