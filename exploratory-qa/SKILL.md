@@ -190,8 +190,8 @@ database.
 **4. The session.** Start a fresh Claude Code session in the worktree with a
 scrubbed environment: prefix your usual launch command with
 `env -i HOME="$HOME" PATH="$PATH" TERM="$TERM"`. Where the Playwright MCP server
-is configured, give it `--isolated`, `--allowed-origins` matching the
-profile, and `--output-dir` set to the run's `debrief/` folder. Then type `/exploratory-qa` as its own message.
+is configured, give it `--isolated` and `--allowed-origins` matching the
+profile. Then type `/exploratory-qa` as its own message.
 
 ## Process (the guarded session)
 
@@ -275,7 +275,7 @@ wrong, out of order, cut short.
 After each action that changes something, check `browser_console_messages`,
 `browser_network_requests` (failed, 4xx and 5xx, and duplicate requests), and
 the stored data through a `query` where one exists. Save a screenshot at each
-finding. Every few actions, look outside the charter's focus (counts, labels,
+finding: save it with an absolute `filename` under `<run-dir>/debrief/`. Every few actions, look outside the charter's focus (counts, labels,
 empty states), because a narrow focus hides the rest (Hendrickson ch. 3).
 
 ### 7. When to stop
