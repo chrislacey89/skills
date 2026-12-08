@@ -195,7 +195,13 @@ case "$TOOL" in
                 fi
                 exit 0
                 ;;
-            snapshot|click|type|fill_form|select_option|hover|press_key|navigate_back|wait_for|take_screenshot|console_messages|network_requests|network_request|resize|handle_dialog|close|find|drag|drop|emulate_media)
+            snapshot|click|type|fill_form|select_option|hover|press_key|navigate_back|wait_for|take_screenshot|console_messages|network_requests|network_request|resize|handle_dialog|close|find|drag|emulate_media)
+                exit 0
+                ;;
+            drop)
+                # paths drops local files onto the page, which file_upload is refused for.
+                [ "$(printf '%s' "$INPUT" | jq -r '(.tool_input.paths // []) | length' 2>/dev/null)" = 0 ] \
+                    || deny "browser_drop with paths would send local files into the page"
                 exit 0
                 ;;
         esac

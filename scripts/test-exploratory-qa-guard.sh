@@ -204,6 +204,8 @@ for t in take_screenshot snapshot console_messages network_requests network_requ
     check "browser_$t with an absolute path outside debrief/" 2 "$(verdict "$tool" "$(jq -nc --arg p "$RUN/preflight.ok" '{filename: $p}')")"
     check "browser_$t filename with a .. segment" 2 "$(verdict "$tool" "$(jq -nc --arg p "$RUN/debrief/../x" '{filename: $p}')")"
 done
+check "browser_drop with no paths is allowed" 0 "$(verdict mcp__plugin_playwright_playwright__browser_drop '{"element":"zone"}')"
+check "browser_drop with paths is refused" 2 "$(verdict mcp__plugin_playwright_playwright__browser_drop '{"element":"zone","paths":["/Users/x/.ssh/id_rsa"]}')"
 check "browser tools under another server name are matched too" 0 "$(verdict mcp__playwright__browser_snapshot '{}')"
 for t in run_code_unsafe evaluate file_upload install some_new_tool; do
     check "browser_$t is refused" 2 "$(verdict "mcp__plugin_playwright_playwright__browser_$t" '{}')"
