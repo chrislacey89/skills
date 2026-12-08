@@ -86,8 +86,7 @@ refuses by default. What it allows, in full:
   metacharacters or quotes;
 - the browser tools that act on the open page; `browser_navigate` and a
   `browser_tabs` URL only to an origin the profile lists, and only after
-  preflight has passed in this session; a `filename` argument on a browser
-  tool only under this run's `debrief/` folder, as for a write;
+  preflight has passed in this session;
 - writing files under this run's `debrief/` folder.
 
 It refuses `browser_run_code_unsafe`, `browser_evaluate` and
@@ -189,8 +188,8 @@ database.
 **4. The session.** Start a fresh Claude Code session in the worktree with a
 scrubbed environment: prefix your usual launch command with
 `env -i HOME="$HOME" PATH="$PATH" TERM="$TERM"`. Where the Playwright MCP server
-is configured, give it `--isolated`, `--allowed-origins` matching the
-profile, and `--output-dir` set to the run's `debrief/` folder. Then type `/exploratory-qa` as its own message.
+is configured, give it `--isolated` and `--allowed-origins` matching the
+profile. Then type `/exploratory-qa` as its own message.
 
 ## Process (the guarded session)
 
@@ -326,7 +325,6 @@ files nothing and changes no code.
    re-run the earlier pass for the area a fix touched.
 4. Commit the run's files to the sidecar:
    `bash "$SC" commit -- <run-dir>/debrief/debrief.md <run-dir>/human-coverage.md <run-dir>/comparison.md -m "exploratory-qa: <feature>"`.
-   Add each screenshot under `<run-dir>/debrief/` to that command, so the evidence is committed with the debrief.
 
 **Trial.** The pass runs on the next five qualifying features, then is kept or
 dropped on the comparisons, judged by what the human acted on, not by finding
