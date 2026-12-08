@@ -59,6 +59,8 @@ preflight() {
         || die "the profile has no preflight command"
     jq -e '(.expect | type) == "object" and (.expect | length) > 0' "$PROFILE" >/dev/null \
         || die "the profile has no expect checks"
+    jq -e 'all(.expect[]; type == "string" and length > 0)' "$PROFILE" >/dev/null \
+        || die "an expect check has an empty pattern, which matches anything"
 
     echo "== environment"
     allow="$(jq -r '(.env_allow // [])[]' "$PROFILE")"

@@ -326,6 +326,9 @@ check "a stubbed integration with no confirm key fails preflight" 1 "$rc"
 write_profile '.preflight = "exit 3"'
 pf
 check "a preflight command that fails fails preflight" 1 "$rc"
+write_profile '.expect.db_name = ""'
+pf
+check "an expect check with an empty pattern fails preflight" 1 "$rc"
 write_profile 'del(.expect)'
 pf
 check "a profile with no expect checks fails preflight" 1 "$rc"
