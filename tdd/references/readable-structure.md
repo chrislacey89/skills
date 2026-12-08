@@ -459,7 +459,6 @@ function refundDecision(order: Order): RefundDecision {
   }
 }
 
-/** A shipped order is recalled before the carrier scans it, otherwise refunded on return once it is late. */
 function shippedRefund(order: Order): RefundDecision {
   if (order.carrierScan === null) {
     return order.giftWrapped ? "notRefundable" : "recall";
