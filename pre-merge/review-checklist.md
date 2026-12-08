@@ -296,7 +296,7 @@ Beck's *Two Hats* (TDD, refactoring-catalog): refactor and feature-add are two h
 
 **Runs in:** sub-agent A.
 
-**Principle:** A reader who opens a file should meet one job and the point of the file before its details, and a reader at a call site should be able to tell what the call does without opening the function. Martin's Stepdown Rule (*Clean Code* ch. 3 "Functions") and newspaper order (ch. 5 "Formatting") put the highest level first so the reader can stop once they have enough detail; the same ch. 3 treats every extra positional argument as a reason to go and check the signature, and Fowler's Introduce Parameter Object (*Refactoring*, 2nd ed., ch. 6) is the remedy. Ousterhout (*A Philosophy of Software Design* ch. 9) supplies the test for when two pieces of code are separate jobs and when they belong together. Three more of Martin's rules cover what a call site hides from its reader: a flag argument (ch. 17 "Smells and Heuristics", F3 and G15), a name that does not own up to a write (ch. 3, "Side effects are lies"; ch. 17, N7 and G20), and a required call order nothing enforces (ch. 17, G31).
+**Principle:** A reader who opens a file should meet one job and the point of the file before its details, and a reader at a call site should be able to tell what the call does without opening the function. Martin's Stepdown Rule (*Clean Code* ch. 3 "Functions") and newspaper order (ch. 5 "Formatting") put the highest level first so the reader can stop once they have enough detail; the same ch. 3 treats every extra positional argument as a reason to go and check the signature, and Fowler's Introduce Parameter Object (*Refactoring*, 2nd ed., ch. 6) is the remedy. Ousterhout (*A Philosophy of Software Design* ch. 9) supplies the test for when two pieces of code are separate jobs and when they belong together. Three more of Martin's rules cover what a call site hides from its reader: a flag argument (ch. 17 "Smells and Heuristics", F3 and G15), a name that does not own up to a write (ch. 3, "Side effects are lies"; ch. 17, N7 and G20), and a required call order nothing enforces (ch. 17, G31). Inside a function, a decision over one value reads best as one flat lookup: Fowler's Replace Nested Conditional with Guard Clauses (*Refactoring*, 2nd ed., ch. 10) and Beck's Guard Clause (*Implementation Patterns*) put each guard where it covers every line below it.
 
 **The thresholds, the exceptions, and the scope limits are stated once**, in [references/readable-structure.md](references/readable-structure.md). Read it before raising a finding here. This section names the patterns and does not restate that file.
 
@@ -311,6 +311,7 @@ Beck's *Two Hats* (TDD, refactoring-catalog): refactor and feature-add are two h
 - **A flag argument.** A function the diff adds takes a boolean, or another selector value, whose job is to pick which behavior runs, and falls under none of the reference's exceptions.
 - **A name that hides a write.** A function the diff adds has a name that reads as a question or a lookup, and its body writes somewhere the reference counts as a side effect. A name that says it writes is not a finding.
 - **A hidden call order.** The diff adds steps that work in one order only, and nothing in their signatures carries that order. Steps that pass each result to the next are not a finding, and neither is an order the reference leaves to the framework or the language.
+- **A nested or flattened decision.** A function the diff adds puts a lookup inside a lookup, or a compound condition in a case, or spreads a decision over one value across a run of early returns, and falls under none of the reference's exceptions.
 
 **Severity: Suggestion, never Concern.** The code works either way, and each default has exceptions a reviewer can misjudge. A pattern that fires stays a Suggestion however many times it fires in one diff.
 
@@ -318,7 +319,7 @@ Beck's *Two Hats* (TDD, refactoring-catalog): refactor and feature-add are two h
 
 **Out of scope:** Whether a module is deep or shallow (that's Deep Modules). Whether a hunk belongs in the diff at all, including a reorder or conversion of existing code (that's Surgical Scope). Anything a formatter or linter in the repo already decides.
 
-**Review-cadence note.** Added on principle grounds (Martin, Fowler, Ousterhout, Boswell & Foucher), not from a triggering incident. If after a reasonable sample of PRs its findings are routinely declined rather than taken, it is policy-resistant filler and should be removed rather than left as ceremony.
+**Review-cadence note.** Added on principle grounds (Martin, Fowler, Beck, Ousterhout, Boswell & Foucher), not from a triggering incident. If after a reasonable sample of PRs its findings are routinely declined rather than taken, it is policy-resistant filler and should be removed rather than left as ceremony.
 
 ---
 

@@ -718,6 +718,7 @@ Do not write all tests upfront — write one, make it pass, then move to the nex
 - **No flag arguments.** An argument that only picks which behavior runs becomes one named function per behavior.
 - **A name owns up to its side effects.** The reference's default 5 states the rule and its exceptions.
 - **A visible call order.** Steps that must run in a fixed order pass each result to the next.
+- **One flat lookup for a decision.** A function that picks one result from a value branches once; a case with its own decision calls a named function of guard clauses.
 
 The reference's Scope section limits all of them: the repo's own conventions win, and the defaults cover new code only.
 
