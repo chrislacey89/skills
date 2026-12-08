@@ -123,7 +123,7 @@ EOF
             failed=1
         fi
     done <<EOF
-$(jq -r '(.stubbed // [])[] | .confirm // "(none)"' "$PROFILE")
+$(jq -r '(.stubbed // [])[] | (.confirm // "") | if . == "" then "(none)" else . end' "$PROFILE")
 EOF
 
     if [ "$failed" -ne 0 ]; then

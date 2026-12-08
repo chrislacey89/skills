@@ -323,6 +323,9 @@ check "a stubbed integration no expect check confirms fails preflight" 1 "$rc"
 write_profile '.stubbed += [{integration: "webhooks", how: "none"}]'
 pf
 check "a stubbed integration with no confirm key fails preflight" 1 "$rc"
+write_profile '.stubbed += [{integration: "webhooks", how: "none", confirm: ""}]'
+pf
+check "a stubbed integration with an empty confirm fails preflight" 1 "$rc"
 write_profile '.preflight = "exit 3"'
 pf
 check "a preflight command that fails fails preflight" 1 "$rc"
