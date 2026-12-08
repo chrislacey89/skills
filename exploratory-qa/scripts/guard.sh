@@ -14,7 +14,8 @@
 #   - Bash: this skill's eqa.sh (preflight, run-dir, brief, seed, query), and
 #     read-only git (diff, log, show, status, merge-base, rev-parse), with no
 #     shell metacharacters in the command
-#   - the Playwright MCP browser tools that read or act on the open page;
+#   - the Playwright MCP browser tools that read or act on the open page (a
+#     filename argument only under the run's debrief/ folder, as for Write);
 #     browser_navigate and a browser_tabs url only to an origin the profile
 #     lists, and only after preflight has passed
 # It refuses browser_run_code_unsafe, browser_evaluate and browser_file_upload,
@@ -110,21 +111,30 @@ need_preflight() {
     [ -f "$PREFLIGHT_OK" ] || deny "preflight has not passed for this session; run eqa.sh preflight first"
 }
 
+# A path a tool would write must be absolute, free of . and .. segments, and
+# under this run's debrief/ folder. Write and the browser tools' filename
+# argument share this one check.
+debrief_path_only() {
+    local what="$1" p="$2"
+    case "$p" in
+        /*) ;;
+        *) deny "$what needs an absolute path" ;;
+    esac
+    case "$p" in
+        */../*|*/..|*/./*|*/.) deny "$what path has a . or .. segment: $p" ;;
+    esac
+    case "$p" in
+        "$RUN/debrief/"?*) return 0 ;;
+    esac
+    deny "$what may write only under $RUN/debrief/, not $p"
+}
+
 case "$TOOL" in
     Write|Edit|MultiEdit|NotebookEdit)
         p="$(field file_path)"
         [ -n "$p" ] || p="$(field notebook_path)"
-        case "$p" in
-            /*) ;;
-            *) deny "$TOOL needs an absolute path" ;;
-        esac
-        case "$p" in
-            */../*|*/..|*/./*|*/.) deny "$TOOL path has a . or .. segment: $p" ;;
-        esac
-        case "$p" in
-            "$RUN/debrief/"?*) exit 0 ;;
-        esac
-        deny "$TOOL may write only under $RUN/debrief/, not $p"
+        debrief_path_only "$TOOL" "$p"
+        exit 0
         ;;
 
     Bash)
@@ -165,6 +175,11 @@ case "$TOOL" in
 
     mcp__*playwright*__browser_*)
         action="${TOOL##*__browser_}"
+        # take_screenshot, snapshot, console_messages, network_requests,
+        # network_request and find save to a filename the server resolves
+        # against the workspace root; hold it to the same rule as Write.
+        fn="$(field filename)"
+        [ -z "$fn" ] || debrief_path_only "browser_$action filename" "$fn"
         case "$action" in
             navigate)
                 need_preflight
