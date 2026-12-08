@@ -42,11 +42,8 @@ These limits hold for all seven defaults.
   goes above the helpers it calls, and a new helper goes below its caller. The
   existing code in that file stays where it is.
 
-**The examples are in TypeScript.** Each default below shows one **Avoid**
-block and one **Prefer** block. TypeScript is the language of the examples and
-nothing more: the defaults apply in every language, and the notes under "Where
-the language limits the order" and "Languages with named arguments" still
-decide how.
+**The examples are in TypeScript.** TypeScript is the language of the examples
+and nothing more: the defaults apply in every language.
 
 ## The file
 

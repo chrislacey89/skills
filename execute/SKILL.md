@@ -710,7 +710,7 @@ Do not write all tests upfront — write one, make it pass, then move to the nex
 
 **[TypeScript projects] Library callback returns.** When a logical unit implements a callback the library asks the application to provide (agent hooks, middleware, proxy, tool handlers, render props, lifecycle methods), anchor the returned value to the library's declared return type with `satisfies LibraryReturnType`, a fresh object literal, or a derived type (`ReturnType<typeof …>`). Never return a typed local variable — TypeScript's excess-property check does not run on returns of typed values, so fields the library's signature does not declare are silently dropped at runtime. See `/tdd` Refactor step for the full rationale; if the research artifact (archive file or spike issue) carries a Library Callback Contracts snapshot (`/research` Phase 1.25), use its accepted-fields list as the pinned source.
 
-**Lay out new code for its reader.** These defaults apply to the code this slice adds (*Clean Code* ch. 3, 5, 10 and 17). [references/readable-structure.md](references/readable-structure.md) is their one statement: read it for the scope, the thresholds, the exceptions, and an Avoid and a Prefer example of each before you apply them.
+**Lay out new code for its reader.** These defaults apply to the code this slice adds (*Clean Code* ch. 3, 5, 10 and 17). [references/readable-structure.md](references/readable-structure.md) is their one statement.
 
 - **One job per file.** An unrelated second job goes in its own file.
 - **Highest level on top.** The exported function or component comes first, and the helpers it calls go below it.
