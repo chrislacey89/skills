@@ -390,9 +390,9 @@ else
         page >"$tmp/page.html"
         # A document just big enough for the script: a tree, the selectors it
         # uses, and a clock that records what was scheduled.
-        cat >"$tmp/run.js" <<'JS'
+        # The stand-in page the plan scene's script and the hop list's script both run in.
+        cat >"$tmp/dom.js" <<'JS'
 const fs = require('fs');
-const [file, scriptFile, mode] = process.argv.slice(2);
 const key = k => 'data-' + k.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
 const decode = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 class El {
@@ -409,6 +409,13 @@ class El {
   append(...els) { els.forEach(e => { e.parent = this; this.kids.push(e); }); }
   before(e) { e.parent = this.parent; this.parent.kids.splice(this.parent.kids.indexOf(this), 0, e); }
   addEventListener(k, fn) { this.on[k] = fn; }
+  get classList() {
+    return { toggle: (name, on) => {
+      const set = new Set((this.attrs.class || '').split(' ').filter(Boolean));
+      if (on) set.add(name); else set.delete(name);
+      this.attrs.class = [...set].join(' ');
+    } };
+  }
   matches(sel) {
     const m = /^([a-z]*)(?:\.([\w-]+))?(?:\[([\w-]+)(?:="([^"]*)")?\])?$/.exec(sel);
     if (!m) throw new Error('selector not supported by the test document: ' + sel);
@@ -419,24 +426,34 @@ class El {
   querySelectorAll(sel) { return this.kids.flatMap(k => [...(k.matches(sel) ? [k] : []), ...k.querySelectorAll(sel)]); }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
 }
-const root = new El('root');
-let at = root;
-for (const t of fs.readFileSync(file, 'utf8').match(/<!--[\s\S]*?-->|<style>[\s\S]*?<\/style>|<script>[\s\S]*?<\/script>|<\/[^>]+>|<[^>]+>|[^<]+/g)) {
-  if (t.startsWith('<!') || t.startsWith('<style>') || t.startsWith('<script>')) continue;
-  if (t.startsWith('</')) {
-    const tag = t.slice(2, -1);
-    let p = at;
-    while (p && p.tag !== tag) p = p.parent;
-    if (p && p.parent) at = p.parent;
-  } else if (t.startsWith('<')) {
-    const tag = /^<([^\s/>]+)/.exec(t)[1];
-    const attrs = {};
-    for (const a of t.slice(tag.length + 1).matchAll(/([^\s=\/>"]+)(?:="([^"]*)")?/g)) attrs[a[1]] = decode(a[2] ?? '');
-    const el = new El(tag, attrs);
-    at.append(el);
-    if (!t.endsWith('/>') && !['meta', 'br', 'input'].includes(tag)) at = el;
-  } else at.append(new El('#', {}, decode(t)));
+function load(file) {
+  const root = new El('root');
+  let at = root;
+  for (const t of fs.readFileSync(file, 'utf8').match(/<!--[\s\S]*?-->|<style>[\s\S]*?<\/style>|<script>[\s\S]*?<\/script>|<\/[^>]+>|<[^>]+>|[^<]+/g)) {
+    if (t.startsWith('<!') || t.startsWith('<style>') || t.startsWith('<script>')) continue;
+    if (t.startsWith('</')) {
+      const tag = t.slice(2, -1);
+      let p = at;
+      while (p && p.tag !== tag) p = p.parent;
+      if (p && p.parent) at = p.parent;
+    } else if (t.startsWith('<')) {
+      const tag = /^<([^\s/>]+)/.exec(t)[1];
+      const attrs = {};
+      for (const a of t.slice(tag.length + 1).matchAll(/([^\s=\/>"]+)(?:="([^"]*)")?/g)) attrs[a[1]] = decode(a[2] ?? '');
+      const el = new El(tag, attrs);
+      at.append(el);
+      if (!t.endsWith('/>') && !['meta', 'br', 'input'].includes(tag)) at = el;
+    } else at.append(new El('#', {}, decode(t)));
+  }
+  return root;
 }
+module.exports = { El, load };
+JS
+        cat >"$tmp/run.js" <<'JS'
+const fs = require('fs');
+const [file, scriptFile, mode] = process.argv.slice(2);
+const { El, load } = require('./dom.js');
+const root = load(file);
 const fig = root.querySelector('figure.vr-scene');
 if (mode === 'probe') {
   // The planted page: does its data still parse with the </script> caption in it?
@@ -1051,6 +1068,73 @@ for st in before after; do
     if grep -qF "data-state-of=\"$st\"" <<<"$bh"; then ok "the switch's markup carries its $st state"; else bad "the switch's markup is missing its $st state"; fi
 done
 clean "neither state is hidden in the markup" "$(grep -n 'bh-state[^>]* hidden' <<<"$bh")"
+
+# The hop list and the switch, run: the script is loaded in the stand-in page
+# with the example's markup, then driven the way a reader would.
+if [ -f "$tmp/dom.js" ]; then
+    printf '%s\n' "$hop_script" >"$tmp/hops.js"
+    { printf '%s\n' "$hops_markup"; printf '%s\n' "$bh"; } >"$tmp/hops.html"
+    cat >"$tmp/hops-run.js" <<'JS'
+const fs = require('fs');
+const [file, scriptFile] = process.argv.slice(2);
+const { load } = require('./dom.js');
+const root = load(file);
+const find = (el, id) => el.attrs.id === id ? el : el.kids.map(k => find(k, id)).find(Boolean);
+new Function('document', fs.readFileSync(scriptFile, 'utf8'))({
+  querySelectorAll: s => root.querySelectorAll(s),
+  querySelector: s => root.querySelector(s),
+  getElementById: id => find(root, id) || null,
+});
+const say = (good, what) => console.log((good ? 'ok ' : 'FAIL ') + what);
+const fig = root.querySelector('figure.vr-hops');
+const cards = fig.querySelectorAll('.vr-hop');
+const label = () => fig.querySelector('.vr-hops-at').textContent;
+const classes = c => (c.attrs.class || '').split(' ');
+// lit(k): the cards at and before step k are not dimmed, the cards after are, and only card k is the current one.
+const lit = k => cards.every((c, i) => classes(c).includes('is-dim') === (i >= k) && classes(c).includes('is-now') === (i === k - 1));
+const hid = () => cards.some(c => 'hidden' in c.attrs || c.hidden);
+const press = name => fig.querySelector(`button[data-hops="${name}"]`).onclick();
+const box = root.querySelector('.bh');
+const sw = box.querySelector('.bh-switch');
+const shown = () => box.querySelectorAll('.bh-state').filter(s => !s.hidden).map(s => s.attrs['data-state-of']).join();
+say(label() === 'Step 1 of 3' && lit(1), 'loading lights the first card and dims the cards after it');
+say(shown() === 'after', 'loading shows the after state');
+sw.onclick();
+say(shown() === 'before' && label() === 'Step 1 of 3' && lit(1), 'switching to before shows the before state and leaves the trace where it was');
+sw.onclick();
+say(shown() === 'after' && label() === 'Step 2 of 3' && lit(2), 'switching to after moves the trace to the step the switch names');
+press('next');
+say(label() === 'Step 3 of 3' && lit(3), 'Next lights the next card and dims none before it');
+press('next');
+say(label() === 'Step 3 of 3' && lit(3), 'Next stops at the last card');
+press('back');
+say(label() === 'Step 2 of 3' && lit(2), 'Back returns to the card before');
+press('all');
+say(label() === 'Step 3 of 3' && cards.every(c => !classes(c).includes('is-dim')), 'Show all leaves no card dimmed');
+press('back'); press('back'); press('back');
+say(label() === 'Step 1 of 3' && lit(1), 'Back stops at the first card');
+say(!hid() && fig.querySelectorAll('.vr-hop').length === 3, 'no card is ever hidden, only dimmed');
+JS
+    if node "$tmp/hops-run.js" "$tmp/hops.html" "$tmp/hops.js" >"$tmp/hops.out" 2>"$tmp/hops.err"; then
+        while IFS= read -r line; do
+            case "$line" in "ok "*) ok "hop run: ${line#ok }" ;; *) bad "hop run: ${line#FAIL }" ;; esac
+        done <"$tmp/hops.out"
+    else
+        bad "the hop-list script runs against the example" "$(cat "$tmp/hops.err")"
+    fi
+    # Self-tests: a changed copy of the script must fail the run.
+    hop_run_fails() {
+        printf '%s\n' "$1" >"$tmp/hops-mutant.js"
+        local out
+        out="$(node "$tmp/hops-run.js" "$tmp/hops.html" "$tmp/hops-mutant.js" 2>&1)"
+        grep -qE '^FAIL |Error' <<<"$out"
+    }
+    if hop_run_fails "${hop_script//"i >= k"/"i < k"}"; then ok "self-test, caught: the wrong cards dimmed"; else bad "self-test, missed: the wrong cards dimmed"; fi
+    if hop_run_fails "${hop_script//"c.classList.toggle('is-dim', i >= k);"/"c.hidden = i >= k;"}"; then ok "self-test, caught: cards hidden instead of dimmed"; else bad "self-test, missed: cards hidden instead of dimmed"; fi
+    if hop_run_fails "${hop_script//"if (drive && after && trace && trace.goTo) trace.goTo(+d[1]);"/}"; then ok "self-test, caught: the switch leaves the trace where it was"; else bad "self-test, missed: the switch leaves the trace where it was"; fi
+else
+    printf '  SKIP hop run: node is not on PATH, so the hop-list script was not run\n'
+fi
 
 printf '\n---\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
