@@ -848,8 +848,8 @@ also moves that trace to the step where the behavior differs, so the reader sees
 change and the hop that changes it together. A switch that drives a timeline alone is the
 toggle this section forbids.
 
-- **It names the step it drives.** `data-drives="<trace id>:<step>"`, the id of a §18 hop list
-  on the page and the 1-based step the switch moves it to. A switch without it, or
+- **It names the step it drives.** `data-drives="<trace id>:<step>"`, the id of a §18 scene or
+  hop list on the page and the 1-based step the switch moves it to. A switch without it, or
   naming a step the trace does not have, is a defect.
 - **The markup is both states.** With the script removed, the before and after timelines are
   both on the page, stacked and labeled, and the switch does nothing. The script hides one only
