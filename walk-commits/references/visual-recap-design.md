@@ -1806,6 +1806,28 @@ is the finding's evidence that the gap is known, and a `planned` chip without on
 comparison already shows it, and a finding per row rebuilds the table as prose. Render the rows
 where the sides disagree, or agree only by copy.
 
+**In a deck.** A multi-repo deck carries the seam too, and it opens the mechanism group (§D5):
+the seam is where the changes on each side have to fit, so it comes after the reader has seen
+the changes and before the aftermath. **One screen per contract.** A contract's comparison and
+its findings share that screen, because Rule 1 (§D2) forbids a comparison that spans screens;
+a second contract gets its own screen. The blocks are this section's `.sm` and `.sf` markup and
+ids, unchanged, placed in the screen's block slot (§D4). The screen's overline names the seam
+(`THE SEAM · WEB → BILLING`), and every pane on it that shows code puts the repository in front
+of the path (`.pane-path`: `billing:app/Http/Requests/RefundRequest.php:22`), because two
+repositories share file names:
+
+```html
+<section class="screen" id="seam-post-refunds" hidden>
+  <p class="ovl">THE SEAM · WEB → BILLING</p>
+  <h1>web and billing spell a refund's canceled status differently.</h1>
+  <p class="lede">A <b>seam</b> is the line between the two repositories: what web puts on the wire
+     beside what billing checks. 1&ndash;3 sentences, every domain term glossed on first use.</p>
+  <!-- this section's .sm comparison for POST /refunds, then its .sf findings, verbatim -->
+</section>
+```
+
+The rail lists each seam screen under the mechanism group, named for its contract.
+
 ---
 
 ## 17. Block: sitting plan (scroll mode, a diff over one reading budget)
@@ -1914,7 +1936,9 @@ views: one picture of boxes, chips, and arrows, drawn once per **view**, each vi
 frame with numbered steps. Pressing Next or Play moves that one view forward: a box lights up,
 its text changes, a dot moves to where the work is, and the caption says what happened and what
 the step rests on. Beside every frame the same steps are a plain numbered list, always visible.
-It is for plans only.
+It draws a plan's order, for the plan subjects `/visual-recap` Step 1 names, and one shape of
+finished diff: a change that moves one item across several hops, drawn as *follow one item*
+(below).
 
 **When to draw one.** The plan states an order: steps of a mechanism, a build order, a before
 and an after that each happen in sequence. A plan with no ordered steps gets a §5 diagram or
@@ -1955,6 +1979,55 @@ one line. With the script removed the page still shows every frame and every lis
 view opens on its first step and waits for the reader. Text from an issue or a conversation goes
 through redaction (`visual-rendering-core.md` §2), is HTML-escaped in the markup, and writes `<`
 as `\u003c` in the JSON.
+
+**Follow one item: the finished-diff mapping.** A finished diff whose behavior is a path (a
+request built on one side of a seam and checked on the other, a record passing through
+layers) is hard to read hunk by hunk, because no hunk shows the order. This scene follows one
+item through that path, and it is how a deck teaches a reader still learning the domain
+(`/visual-recap` Step 1). Draw it only when the diff touches two or more hops of one path. Its
+rules:
+
+- **One step per hop the diff touches**, in the order the item reaches them. A hop the diff did
+  not change but the item still passes through (often the accepting side's validator) is a step
+  too, and cites the unchanged line, as §16 does.
+- **Each step's first source is the hop**: the `file:line` of the hunk or line that handles it,
+  written `<repo>:<path>:<line>` in multi-repo mode. It is read from the diff, so it is derived
+  (`visual-rendering-core.md` §1, *a finished-diff scene grades the hop and the value apart*).
+  The before view cites lines at the base ref; the after view cites them at the head.
+- **Each value the item carries is cited or an example.** A value taken from a fixture or test
+  in the diff cites that `file:line` as the step's second source. Any other value carries
+  `data-example` in the markup, the frame says `example values` on its face, and the step that
+  shows it is asserted, as §18's example-value rule above already says.
+- **Before and after are two co-visible views**, `before` and `after`, with a `fail` or `risk`
+  tone on the side that misbehaves. Never one view whose steps flip between them, and never a
+  toggle (§7).
+
+The data takes the same keys as a plan's scene. A finished-diff scene's steps, from the §16
+example's refund:
+
+```json
+{"id": "refund-follow", "w": 340, "h": 250, "aria": "One canceled refund, from web's request builder through billing's validator to billing's ledger, before and after the change.",
+ "items": [
+  {"k": "node", "id": "web", "x": 40, "y": 20, "w": 260, "h": 46, "t": "web", "s": "builds the refund request"},
+  {"k": "edge", "id": "wire", "x": 170, "y": 66, "w": 0, "h": 36},
+  {"k": "node", "id": "rules", "x": 40, "y": 102, "w": 260, "h": 46, "t": "billing", "s": "validates the request"},
+  {"k": "edge", "id": "handoff", "x": 170, "y": 148, "w": 0, "h": 36},
+  {"k": "node", "id": "ledger", "x": 40, "y": 184, "w": 260, "h": 46, "t": "billing ledger", "s": "records the refund"}],
+ "views": [
+  {"id": "before", "label": "Before", "sub": "at the base ref", "tone": "fail", "init": {}, "steps": [
+   {"c": "web sends the refund with status 'canceled'.", "src": ["web:src/refunds/client.ts:41", "web:tests/refunds/client.test.ts:18"], "asserted": false, "set": {"web": "focus"}, "at": "web"},
+   {"c": "billing's rule lists only 'cancelled', so the request is a 422.", "src": ["billing:app/Http/Requests/RefundRequest.php:22"], "asserted": false, "set": {"web": "", "rules": "fail"}, "at": "rules"},
+   {"c": "Nothing reaches the ledger.", "src": ["billing:app/Http/Controllers/RefundController.php:37"], "asserted": false, "set": {"ledger": "dim"}, "at": "rules"}]},
+  {"id": "after", "label": "After", "sub": "at the head", "tone": "ok", "init": {}, "steps": [
+   {"c": "web sends the refund with status 'canceled'.", "src": ["web:src/refunds/client.ts:41", "web:tests/refunds/client.test.ts:18"], "asserted": false, "set": {"web": "focus"}, "at": "web"},
+   {"c": "billing's rule now lists 'canceled', so the request passes.", "src": ["billing:app/Http/Requests/RefundRequest.php:22"], "asserted": false, "set": {"web": "", "rules": "ok"}, "at": "rules"},
+   {"c": "The ledger records it as refund r_1042.", "src": ["billing:app/Http/Controllers/RefundController.php:37"], "asserted": true, "set": {"rules": "", "ledger": "ok"}, "at": "ledger"}]}]}
+```
+
+The first two steps of each view carry values the diff's own test fixes, so they are cited. The
+refund id in the last step appears nowhere in the diff, so it is an example value: the step is
+asserted, the id carries `data-example` in the markup, and the after frame says `example values`.
+The markup, the list, and the script are the plan example's below, unchanged.
 
 **The worked example is the plan in chrislacey89/skills#798, as it was written.** Copy the style
 once per page, a figure per scene, and the script once, after the last figure.
@@ -2481,7 +2554,7 @@ slots the screen needs, in this order.
 | lede | `.lede` | 1–3 sentences; **every domain term glossed on first use** (§D6) | authored |
 | chips | `.chip` | 2–4 status pills — `fix` / `op` / `keep` / `miss` | authored flags over derived facts |
 | panes | `.panes` | the before/after pair, together on this screen (Rule 1), side by side or stacked | hunk text derived; pane headers authored |
-| blocks | `.mmd-wrap` / `.term` / `.defs` / any §3–§12 block | diagram, terminal transcript, definition table, contract card, per-unit series | per the block's own rule |
+| blocks | `.mmd-wrap` / `.term` / `.defs` / any §3–§12 block, the §16 seam, or a §18 scene | diagram, terminal transcript, definition table, contract card, per-unit series, a contract across repositories, one item followed through a change | per the block's own rule |
 | notes | `.note` + `.good`/`.warn`/`.bad` | a typed aside — what to notice, what nearly went wrong | authored |
 | keyline | `.keyline` | **one sentence**, the lesson this screen leaves behind. At most one per screen, and not on every screen | authored |
 | stats | `.stat` | 3–5 tabular figures — files, net diff, commits, checks | derived (`git diff --stat`, CI) |
@@ -2578,7 +2651,9 @@ words for them); the reader is told the arc up front on the first screen.
    better. This is where `.panes` earns the deck.
 3. **The mechanism** — what pins the changes so they cannot silently regress: the contract test,
    the hook, the schema constraint. If a change has no mechanism, this group is where you say so
-   in as many words, rather than leaving its absence to be inferred.
+   in as many words, rather than leaving its absence to be inferred. In multi-repo mode the seam
+   screens (§16) open this group: where the two sides must agree is the first thing that has to
+   hold. A *follow one item* scene (§18) sits here too when it shows the path the item takes.
 4. **Aftermath** — what was fixed versus filed, what is deliberately still open, what the reviewer
    is being asked to decide, and the lesson that rode along. This is also where the **Copy
    feedback** block goes when the deck is being handed off rather than walked through in the room

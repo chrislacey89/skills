@@ -40,6 +40,9 @@
 #      scratch sidecars. Every refusal exits nonzero with a reason on stderr
 #      and nothing on stdout, so a failed read never looks like an empty plan.
 #      The rule for what counts as a PRD is pinned to the one /execute reads.
+#   6. §18's finished-diff data (follow one item, chrislacey89/skills#849):
+#      two views, before then after, and every step cites the file:line of
+#      its hop and names only items the scene draws.
 #
 # WHAT IT DOES NOT CHECK: that a caption is true or that a picture is clear.
 # No prose is searched for a rule's wording
@@ -940,6 +943,31 @@ clean "every field and Boundary Map part has a row" "$(unmapped "$slice_map" "$f
 $parts")"
 flags "a field with no row" "$(unmapped "$slice_map" "$fields
 a_field_with_no_row")"
+
+# -----------------------------------------------------------------------------
+section "a finished-diff scene: every step cites its hop"
+# -----------------------------------------------------------------------------
+# The follow-one-item data in §18. Its hops are derived from the diff, so a step
+# whose sources hold no file:line (repo-prefixed or not) has lost its grounding.
+diff_scene="$(awk '/^```json$/ {on = 1; next} on && /^```$/ {exit} on' <<<"$design_s18")"
+jq -e '.views | type == "array"' <<<"$diff_scene" >/dev/null 2>&1 || fatal "§18 has no finished-diff scene data in a json fence"
+check "the finished-diff scene has two views, before then after" "before after" \
+    "$(jq -r '[.views[].id] | join(" ")' <<<"$diff_scene")"
+clean "every finished-diff step has a source or asserted: true" "$(unmarked_steps <<<"$diff_scene")"
+# hopless_steps: each step with no <repo>:<path>:<line> or <path>:<line> source.
+hopless_steps() {
+    jq -r '.views[] | .id as $v | .steps[]
+        | select(((.src // []) | map(select(test("^([A-Za-z0-9._-]+:)?[^ :]+:[0-9]+(-[0-9]+)?$"))) | length) == 0)
+        | $v + ": " + .c'
+}
+clean "every finished-diff step cites the file:line of its hop" "$(hopless_steps <<<"$diff_scene")"
+flags "a step citing only an issue" "$(jq '.views[0].steps[0].src = ["chrislacey89/skills#849 Problem"]' <<<"$diff_scene" | hopless_steps)"
+flags "a step with no sources" "$(jq '.views[0].steps[0].src = []' <<<"$diff_scene" | hopless_steps)"
+# Each step's set and at keys name an item the scene draws.
+dangling="$(jq -r '[.items[].id] as $ids | .views[] | .id as $v | .steps[]
+    | ([.at] + ((.set // {}) | keys)) | map(select(. != null and (. as $k | $ids | index($k) | not)))[]
+    | $v + ": " + .' <<<"$diff_scene")"
+clean "every finished-diff step names items the scene draws" "$dangling"
 
 printf '\n---\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
