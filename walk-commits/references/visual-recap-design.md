@@ -2373,7 +2373,7 @@ loop, may be drawn as a hop list instead of the picture above: a vertical list o
 cards, one per hop, each card's left border in its repository's color and the repository named
 on the card, so color is never the only signal. Back, Next, and Show all move through it, with a
 `Step n of N` label; the current card is lit, and the cards after it are dimmed, never hidden.
-A path that branches stays a picture. Before and after follow the mapping's rule above: two lists, side by side, and the example below shows both. The grounding is the mapping's above, card by card: the
+A path that branches stays a picture. The grounding is the mapping's above, card by card: the
 card's `data-src` starts with its hop's `file:line`, a value comes from a fixture cited in the
 same `data-src` or carries `data-example` (and the list then says `example values`), and a card
 that shows an example value has the `asserted` class. The markup is the last step: every card
