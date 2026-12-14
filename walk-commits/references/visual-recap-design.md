@@ -848,11 +848,9 @@ also moves that trace to the step where the behavior differs, so the reader sees
 change and the hop that changes it together. A switch that drives a timeline alone is the
 toggle this section forbids.
 
-- **It names the step it drives.** `data-drives="<before trace id>:<step> <after trace id>:<step>"`,
-  the id of the §18 hop list for each state and the 1-based step the switch moves that list to when
-  flipped to that state. Flipping to a state moves that state's list and leaves the other where it
-  was; nothing moves on page load. A switch without both, or naming a step a trace does not have,
-  is a defect.
+- **It names the step it drives.** `data-drives="<trace id>:<step>"`, the id of a §18 hop list
+  on the page and the 1-based step the switch moves it to. A switch without it, or
+  naming a step the trace does not have, is a defect.
 - **The markup is both states.** With the script removed, the before and after timelines are
   both on the page, stacked and labeled, and the switch does nothing. The script hides one only
   once it runs.
@@ -862,7 +860,7 @@ toggle this section forbids.
 ```html
 <div class="bh" data-feedback-id="switch-refund-behavior" data-feedback-kind="switch">
   <button class="bh-switch" type="button" role="switch" aria-checked="true"
-          data-drives="hops-refund-before:2 hops-refund-after:2">Showing: after</button>
+          data-drives="hops-refund-follow:2">Showing: after</button>
   <div class="bh-state" data-state-of="before"><b>Before</b> · a canceled refund: sent → 422 → nothing recorded</div>
   <div class="bh-state" data-state-of="after"><b>After</b> · a canceled refund: sent → accepted → recorded</div>
 </div>
@@ -2375,25 +2373,15 @@ loop, may be drawn as a hop list instead of the picture above: a vertical list o
 cards, one per hop, each card's left border in its repository's color and the repository named
 on the card, so color is never the only signal. Back, Next, and Show all move through it, with a
 `Step n of N` label; the current card is lit, and the cards after it are dimmed, never hidden.
-A path that branches stays a picture. Before and after follow the mapping's rule above: two lists, side by side, and the example below shows both. The grounding is the mapping's above, card by card: the
+A path that branches stays a picture. Before and after follow the mapping's rule above: two lists, side by side, and the example below is the after list. The grounding is the mapping's above, card by card: the
 card's `data-src` starts with its hop's `file:line`, a value comes from a fixture cited in the
 same `data-src` or carries `data-example` (and the list then says `example values`), and a card
 that shows an example value has the `asserted` class. The markup is the last step: every card
 lit and the label reading `Step N of N`, so the list reads whole with no script. The id is
-`hops-<slug>`, and a §7 behavior switch drives each list by its id.
+`hops-<slug>`, and a §7 behavior switch drives it by that id.
 
 ```html
-<div class="vr-hops-pair">
-<figure class="vr-hops" id="hops-refund-before" data-feedback-id="hops-refund-before" data-feedback-kind="hops">
-  <figcaption class="vr-hops-title">One canceled refund, from web to billing's ledger, before the change</figcaption>
-  <ol class="vr-hops-list">
-    <li class="vr-hop" data-step="1" data-repo="web" style="--hop:var(--accent)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18"><span class="vr-hop-n">1 · web</span>web sends the refund with status 'canceled'.<span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</span></li>
-    <li class="vr-hop" data-step="2" data-repo="billing" style="--hop:var(--flag-risk)" data-src="billing:app/Http/Requests/RefundRequest.php:22"><span class="vr-hop-n">2 · billing</span>billing's rule lists only 'cancelled', so the request is a 422.<span class="vr-hop-src">billing:app/Http/Requests/RefundRequest.php:22</span></li>
-    <li class="vr-hop" data-step="3" data-repo="billing" style="--hop:var(--flag-risk)" data-src="billing:app/Http/Controllers/RefundController.php:37"><span class="vr-hop-n">3 · billing</span>Nothing reaches the ledger.<span class="vr-hop-src">billing:app/Http/Controllers/RefundController.php:37</span></li>
-  </ol>
-  <div class="vr-hops-ctl"><button type="button" data-hops="back">Back</button><button type="button" data-hops="next">Next</button><button type="button" data-hops="all">Show all</button><span class="vr-hops-at" aria-live="polite">Step 3 of 3</span></div>
-</figure>
-<figure class="vr-hops" id="hops-refund-after" data-feedback-id="hops-refund-after" data-feedback-kind="hops">
+<figure class="vr-hops" id="hops-refund-follow" data-feedback-id="hops-refund-follow" data-feedback-kind="hops">
   <figcaption class="vr-hops-title">One canceled refund, from web to billing's ledger, after the change</figcaption>
   <ol class="vr-hops-list">
     <li class="vr-hop" data-step="1" data-repo="web" style="--hop:var(--accent)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18"><span class="vr-hop-n">1 · web</span>web sends the refund with status 'canceled'.<span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</span></li>
@@ -2403,9 +2391,7 @@ lit and the label reading `Step N of N`, so the list reads whole with no script.
   <p class="vr-hops-ex">example values</p>
   <div class="vr-hops-ctl"><button type="button" data-hops="back">Back</button><button type="button" data-hops="next">Next</button><button type="button" data-hops="all">Show all</button><span class="vr-hops-at" aria-live="polite">Step 3 of 3</span></div>
 </figure>
-</div>
 <style>
-  .vr-hops-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--s4)}
   .vr-hops{margin:0;font-family:var(--sans);color:var(--fg)} .vr-hops-title{font-size:15px;font-weight:650;margin-bottom:var(--s3)}
   .vr-hops-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--s2)}
   .vr-hop{padding:var(--s3) var(--s4);border:1px solid var(--border);border-left:4px solid var(--hop);border-radius:var(--r2);background:var(--bg-elev);font-size:14px}
@@ -2430,15 +2416,14 @@ lit and the label reading `Step N of N`, so the list reads whole with no script.
       fig.querySelector('[data-hops="all"]').onclick = function () { show(n); };
       show(1);
     });
-    // §7 behavior switch: flips the timelines and moves the list of the state it flips to.
+    // §7 behavior switch: flips the timelines and moves the trace it names.
     document.querySelectorAll('.bh').forEach(function (box) {
-      var sw = box.querySelector('.bh-switch'), d = sw.dataset.drives.split(' ').map(function (p) { return p.split(':'); });
+      var sw = box.querySelector('.bh-switch'), d = sw.dataset.drives.split(':'), trace = document.getElementById(d[0]);
       function set(after, drive) {
         sw.setAttribute('aria-checked', after ? 'true' : 'false');
         sw.textContent = 'Showing: ' + (after ? 'after' : 'before');
         box.querySelectorAll('.bh-state').forEach(function (s) { s.hidden = s.dataset.stateOf !== (after ? 'after' : 'before'); });
-        var to = d[after ? 1 : 0], trace = document.getElementById(to[0]);
-        if (drive && trace && trace.goTo) trace.goTo(+to[1]);
+        if (drive && after && trace && trace.goTo) trace.goTo(+d[1]);
       }
       sw.onclick = function () { set(sw.getAttribute('aria-checked') !== 'true', true); };
       set(true);

@@ -143,7 +143,7 @@ Every annotatable unit carries a stable, diff-derived `data-feedback-id` — nev
 - staged scene → `scene-<slug>` (e.g. `scene-plan-in-order`)
 - staged scene view → `scene-<slug>/<view>` (e.g. `scene-plan-in-order/today`)
   - A step has no id. Inserting one would move every answer already pasted back, so a reader answers the scene or one of its views (`visual-recap-design.md` §18).
-- hop list → `hops-<slug>` (e.g. `hops-refund-after`); a §7 behavior switch names the before and after lists in `data-drives`
+- hop list → `hops-<slug>` (e.g. `hops-refund-follow`); a §7 behavior switch names it in `data-drives`
 - behavior switch → `switch-<slug>` (e.g. `switch-refund-behavior`)
 - quote card (a deck's decision, verbatim) → `quote-<decision-slug>` (e.g. `quote-refuse-expired-tokens`)
 - glossary card → `gloss` (one per deck, on the premise screen)
