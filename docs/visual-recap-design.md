@@ -2419,13 +2419,13 @@ lit and the label reading `Step N of N`, so the list reads whole with no script.
     // §7 behavior switch: flips the timelines and moves the trace it names.
     document.querySelectorAll('.bh').forEach(function (box) {
       var sw = box.querySelector('.bh-switch'), d = sw.dataset.drives.split(':'), trace = document.getElementById(d[0]);
-      function set(after) {
+      function set(after, drive) {
         sw.setAttribute('aria-checked', after ? 'true' : 'false');
         sw.textContent = 'Showing: ' + (after ? 'after' : 'before');
         box.querySelectorAll('.bh-state').forEach(function (s) { s.hidden = s.dataset.stateOf !== (after ? 'after' : 'before'); });
-        if (trace && trace.goTo) trace.goTo(+d[1]);
+        if (drive && after && trace && trace.goTo) trace.goTo(+d[1]);
       }
-      sw.onclick = function () { set(sw.getAttribute('aria-checked') !== 'true'); };
+      sw.onclick = function () { set(sw.getAttribute('aria-checked') !== 'true', true); };
       set(true);
     });
   })();
