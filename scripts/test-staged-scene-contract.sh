@@ -1042,9 +1042,15 @@ if grep -qF 'data-example' <<<"$cards"; then
     if grep -qF '>example values<' <<<"$hops_markup"; then ok "the list says example values"; else bad "an example value with no 'example values' label"; fi
 fi
 check "cards are numbered 1 to N in order" "$(seq 1 "$n_cards" | paste -sd' ' -)" "$(attr data-step <<<"$cards" | paste -sd' ' -)"
-for b in back next all; do
-    if grep -qF "data-hops=\"$b\"" <<<"$hops_markup"; then ok "the list has its $b control"; else bad "the list has no $b control"; fi
-done
+# missing_controls <markup>: each of back, next and all with no button in the markup.
+missing_controls() {
+    local b
+    for b in back next all; do
+        grep -qF "data-hops=\"$b\"" <<<"$1" || printf 'no %s control\n' "$b"
+    done
+}
+clean "the list has its back, next and all controls" "$(missing_controls "$hops_markup")"
+flags "a list whose Show all button is gone from the markup" "$(missing_controls "$(sed 's/<button type="button" data-hops="all">[^<]*<\/button>//' <<<"$hops_markup")")"
 check "the markup is the last step" "Step $n_cards of $n_cards" "$(inner 'class="vr-hops-at"' <<<"$hops_markup")"
 clean "no card is dimmed or hidden in the markup" "$(grep -nE 'is-dim|is-now| hidden' <<<"$cards")"
 hop_script="$(scene_script <<<"$hops")"
@@ -1084,7 +1090,7 @@ flags "a switch with no data-drives" "$(switch_defects '<button class="bh-switch
 flags "a switch past the trace's last step" "$(switch_defects "<button class=\"bh-switch\" data-drives=\"hops-refund-follow:9\">x</button>
 $hops")"
 flags "a switch whose trace id survives only inside data-feedback-id" "$(switch_defects "<button class=\"bh-switch\" data-drives=\"hops-refund-follow:1\">x</button>
-<figure data-feedback-id=\"hops-refund-follow\"><ol><li class=\"vr-hop\">a</li></ol></figure>")"
+${hops//' id="hops-refund-follow"'/}")"
 flags "a switch naming a trace not on the page" "$(switch_defects "<button class=\"bh-switch\" data-drives=\"hops-nowhere:1\">x</button>
 $hops")"
 bh="$(span '^[*][*]The one switch' '^```$' <"$DESIGN" | sed '1,/^```html$/d')"
