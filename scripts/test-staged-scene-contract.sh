@@ -1026,7 +1026,7 @@ switch_defects() {
             *) printf 'no data-drives: %s\n' "$line"; continue ;;
         esac
         id="${d%%:*}"; step="${d##*:}"
-        have="$(awk -v id="id=\"$id\"" 'index($0, id) {on = 1} on && /<li class="vr-hop[ "]/ {n++} on && /<\/figure>/ {print n + 0; exit}' <<<"$1")"
+        have="$(awk -v id="[ <]id=\"$id\"" '$0 ~ id {on = 1} on && /<li class="vr-hop[ "]/ {n++} on && /<\/figure>/ {print n + 0; exit}' <<<"$1")"
         if [ -z "$have" ]; then printf 'drives a trace not on the page: %s\n' "$d"; continue; fi
         case "$step" in ''|*[!0-9]*) printf 'not a step number: %s\n' "$d"; continue ;; esac
         if [ "$step" -lt 1 ] || [ "$step" -gt "$have" ]; then printf 'step past the trace: %s of %s\n' "$d" "$have"; fi
@@ -1042,6 +1042,8 @@ $hops")"
 flags "a switch with no data-drives" "$(switch_defects '<button class="bh-switch" type="button">Showing: after</button>')"
 flags "a switch past the trace's last step" "$(switch_defects "<button class=\"bh-switch\" data-drives=\"hops-refund-follow:9\">x</button>
 $hops")"
+flags "a switch whose trace id survives only inside data-feedback-id" "$(switch_defects "<button class=\"bh-switch\" data-drives=\"hops-refund-follow:1\">x</button>
+<figure data-feedback-id=\"hops-refund-follow\"><ol><li class=\"vr-hop\">a</li></ol></figure>")"
 flags "a switch naming a trace not on the page" "$(switch_defects "<button class=\"bh-switch\" data-drives=\"hops-nowhere:1\">x</button>
 $hops")"
 bh="$(span '^[*][*]The one switch' '^```$' <"$DESIGN" | sed '1,/^```html$/d')"
