@@ -2048,9 +2048,7 @@ rules:
   `data-example` in the markup, the frame says `example values` on its face, and the step that
   shows it is asserted, as §18's example-value rule above already says.
 - **Before and after are two co-visible views**, `before` and `after`, with a `fail` or `risk`
-  tone on the side that misbehaves. Never one view whose steps flip between them. The one switch
-  allowed near a trace is §7's behavior switch, which drives the trace rather than replacing a
-  view.
+  tone on the side that misbehaves. Never one view whose steps flip between them.
 
 The data takes the same keys as a plan's scene. A finished-diff scene's steps, from the §16
 example's refund:
