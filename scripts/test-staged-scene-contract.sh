@@ -42,7 +42,10 @@
 #      The rule for what counts as a PRD is pinned to the one /execute reads.
 #   6. §18's finished-diff data (follow one item, chrislacey89/skills#849):
 #      two views, before then after, and every step cites the file:line of
-#      its hop and names only items the scene draws.
+#      its hop and names only items the scene draws. The hop-list form: each
+#      card cites its hop, an example value is asserted, the markup is the
+#      last step, the script is closed. A §7 behavior switch names a trace
+#      step that exists (data-drives), and its markup carries both states.
 #
 # WHAT IT DOES NOT CHECK: that a caption is true or that a picture is clear.
 # No prose is searched for a rule's wording
@@ -112,7 +115,8 @@ unescape() { sed -e 's/&lt;/</g; s/&gt;/>/g; s/&quot;/"/g; s/&amp;/\&/g'; }
 
 design_s18="$(span '^## 18[.] Block: staged scene' '^## ' <"$DESIGN")"
 [ -n "$design_s18" ] || fatal "$DESIGN has no '## 18. Block: staged scene' section"
-example="$(html_fences <<<"$design_s18")"
+# The plan example is every html fence before the hop-list form; that form has its own checks.
+example="$(awk '/^[*][*]The hop-list form[.][*][*]/ {exit} {print}' <<<"$design_s18" | html_fences)"
 [ -n "$example" ] || fatal "§18 has no html example"
 tokens="$(span '^## 1[.] ' '^## 2[.] ' <"$DESIGN" | first_html_fence)"
 [ -n "$tokens" ] || fatal "§1 has no token block"
@@ -968,6 +972,82 @@ dangling="$(jq -r '[.items[].id] as $ids | .views[] | .id as $v | .steps[]
     | ([.at] + ((.set // {}) | keys)) | map(select(. != null and (. as $k | $ids | index($k) | not)))[]
     | $v + ": " + .' <<<"$diff_scene")"
 clean "every finished-diff step names items the scene draws" "$dangling"
+
+# -----------------------------------------------------------------------------
+section "the hop-list form: every card grounded, nothing hidden"
+# -----------------------------------------------------------------------------
+hops="$(awk '/^[*][*]The hop-list form[.][*][*]/ {on = 1} on' <<<"$design_s18" | first_html_fence)"
+[ -n "$hops" ] || fatal "§18 has no hop-list example after '**The hop-list form.**'"
+cards="$(grep -E '<li class="vr-hop[ "]' <<<"$hops")"
+n_cards="$(grep -c . <<<"$cards")"
+# hop_defects: a card whose data-src does not start with a file:line, or whose
+# example value is not marked asserted.
+hop_defects() {
+    local li first
+    while IFS= read -r li; do
+        [ -n "$li" ] || continue
+        first="$(attr data-src <<<"$li" | sed 's/;.*//')"
+        grep -qE '^([A-Za-z0-9._-]+:)?[^ :]+:[0-9]+(-[0-9]+)?$' <<<"$first" || printf 'no hop cite: %s\n' "$(attr data-step <<<"$li")"
+        if grep -qF 'data-example' <<<"$li" && ! grep -qE 'class="vr-hop asserted"' <<<"$li"; then
+            printf 'example value not asserted: %s\n' "$(attr data-step <<<"$li")"
+        fi
+    done <<<"$1"
+}
+clean "every hop card starts its data-src with its hop's file:line" "$(hop_defects "$cards")"
+flags "a card citing only an issue" "$(hop_defects "$(sed '1s/data-src="[^"]*"/data-src="chrislacey89\/skills#849"/' <<<"$cards")")"
+flags "an example value on an unasserted card" "$(hop_defects "${cards//class=\"vr-hop asserted\"/class=\"vr-hop\"}")"
+if grep -qF 'data-example' <<<"$cards"; then
+    if grep -qF '>example values<' <<<"$hops"; then ok "the list says example values"; else bad "an example value with no 'example values' label"; fi
+fi
+check "cards are numbered 1 to N in order" "$(seq 1 "$n_cards" | paste -sd' ' -)" "$(attr data-step <<<"$cards" | paste -sd' ' -)"
+for b in back next all; do
+    if grep -qF "data-hops=\"$b\"" <<<"$hops"; then ok "the list has its $b control"; else bad "the list has no $b control"; fi
+done
+check "the markup is the last step" "Step $n_cards of $n_cards" "$(inner 'class="vr-hops-at"' <<<"$hops")"
+clean "no card is dimmed or hidden in the markup" "$(grep -nE 'is-dim|is-now| hidden' <<<"$cards")"
+hop_script="$(scene_script <<<"$hops")"
+[ -n "$hop_script" ] || fatal "the hop-list example has no script"
+clean "the hop-list script makes no network call and keeps no storage" "$(closed_defects "$hop_script")"
+clean "the hop-list script starts no playback by itself" "$(autoplay_defects "$hop_script")"
+
+# -----------------------------------------------------------------------------
+section "a behavior switch names the trace step it drives"
+# -----------------------------------------------------------------------------
+# switch_defects <doc>: each bh-switch with no data-drives, or one naming a
+# trace id absent from the doc or a step past that trace's last card.
+switch_defects() {
+    local line d id step have
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        d="$(sed -nE 's/.*data-drives="([^"]*)".*/\1/p' <<<"$line")"
+        case "$d" in
+            *:*) ;;
+            *) printf 'no data-drives: %s\n' "$line"; continue ;;
+        esac
+        id="${d%%:*}"; step="${d##*:}"
+        have="$(awk -v id="id=\"$id\"" 'index($0, id) {on = 1} on && /<li class="vr-hop[ "]/ {n++} on && /<\/figure>/ {print n + 0; exit}' <<<"$1")"
+        if [ -z "$have" ]; then printf 'drives a trace not on the page: %s\n' "$d"; continue; fi
+        case "$step" in ''|*[!0-9]*) printf 'not a step number: %s\n' "$d"; continue ;; esac
+        if [ "$step" -lt 1 ] || [ "$step" -gt "$have" ]; then printf 'step past the trace: %s of %s\n' "$d" "$have"; fi
+    done < <(grep -E 'class="bh-switch"' <<<"$1")
+}
+design_all="$(cat "$DESIGN")"
+n_switch="$(grep -cE 'class="bh-switch"' <<<"$design_all")"
+if [ "$n_switch" -ge 1 ]; then ok "the design doc shows a behavior switch to copy"; else bad "the design doc shows no behavior switch"; fi
+# The switch's attributes may wrap: join each button onto one line first.
+switch_lines() { awk '/<button class="bh-switch"/ {buf = ""; on = 1} on {buf = buf " " $0} on && />/ {print buf; on = 0}' <<<"$1"; }
+clean "every behavior switch drives a step its trace has" "$(switch_defects "$(switch_lines "$design_all")
+$hops")"
+flags "a switch with no data-drives" "$(switch_defects '<button class="bh-switch" type="button">Showing: after</button>')"
+flags "a switch past the trace's last step" "$(switch_defects "<button class=\"bh-switch\" data-drives=\"hops-refund-follow:9\">x</button>
+$hops")"
+flags "a switch naming a trace not on the page" "$(switch_defects "<button class=\"bh-switch\" data-drives=\"hops-nowhere:1\">x</button>
+$hops")"
+bh="$(span '^[*][*]The one switch' '^```$' <"$DESIGN" | sed '1,/^```html$/d')"
+for st in before after; do
+    if grep -qF "data-state-of=\"$st\"" <<<"$bh"; then ok "the switch's markup carries its $st state"; else bad "the switch's markup is missing its $st state"; fi
+done
+clean "neither state is hidden in the markup" "$(grep -n 'bh-state[^>]* hidden' <<<"$bh")"
 
 printf '\n---\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
