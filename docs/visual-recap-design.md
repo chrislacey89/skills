@@ -1660,27 +1660,7 @@ and say what happens if nobody answers.
 has made. The trail renders the commitments a *finished diff carries out*, so a reviewer can
 tell a deliberate choice from an accident before reading the hunks. It sits right after the
 overview (§3) in a scroll (§16 and §17 order it against the seam and the sitting plan). A deck has
-no trail; it carries the same decisions as quote cards, below.
-
-**In a deck: quote cards.** Where a decision was made in someone's words (a review comment, an
-issue comment, a PRD line), the deck shows those words verbatim on the screen where the change
-they caused appears, so the *why* sits next to the change instead of behind a link. One card
-per comment, in the order they were written, each with its author, its date, and a link to the
-comment. Quote only what was said; a decision nobody wrote down is the screen's lede, not a
-card. A quote passes through redaction (`visual-rendering-core.md` §2) first. Each card takes
-the id `quote-<slug>`, slugged by the decision, not the person.
-
-```html
-<blockquote class="dk-quote" data-feedback-id="quote-refuse-expired-tokens" data-feedback-kind="quote">
-  <p>Refreshing here hides the expiry from the client. Send 401 and let it re-auth.</p>
-  <footer>reviewer, PR review thread on session.ts:34 · <a href="#">the comment</a></footer>
-</blockquote>
-<style>
-  .dk-quote{margin:var(--s4) 0 0;max-width:var(--measure);padding:var(--s3) var(--s4);border-left:3px solid var(--accent);
-    background:var(--bg-subtle);border-radius:0 var(--r2) var(--r2) 0;font-size:14px;line-height:1.6}
-  .dk-quote p{margin:0;color:var(--fg)} .dk-quote footer{margin-top:var(--s2);font-size:11.5px;color:var(--fg-muted)}
-</style>
-```
+no trail; it carries the same decisions as quote cards, after the example below.
 
 **Every entry is cited; the code is derived.** What counts as a source, and why there is no
 `asserted` entry, is `visual-rendering-core.md` §1. Show each entry's source with §11's
@@ -1738,6 +1718,26 @@ meta line can link back to it.
 ```
 
 The example shows two entries to keep the markup short. A real trail lists five to eight.
+
+**In a deck: quote cards.** Where a decision was made in someone's words (a review comment, an
+issue comment, a PRD line), the deck shows those words verbatim on the screen where the change
+they caused appears, so the *why* sits next to the change instead of behind a link. One card
+per comment, in the order they were written, each with its author, its date, and a link to the
+comment. Quote only what was said; a decision nobody wrote down is the screen's lede, not a
+card. A quote passes through redaction (`visual-rendering-core.md` §2) first. Each card takes
+the id `quote-<slug>`, slugged by the decision, not the person.
+
+```html
+<blockquote class="dk-quote" data-feedback-id="quote-refuse-expired-tokens" data-feedback-kind="quote">
+  <p>Refreshing here hides the expiry from the client. Send 401 and let it re-auth.</p>
+  <footer>reviewer, PR review thread on session.ts:34 · <a href="#">the comment</a></footer>
+</blockquote>
+<style>
+  .dk-quote{margin:var(--s4) 0 0;max-width:var(--measure);padding:var(--s3) var(--s4);border-left:3px solid var(--accent);
+    background:var(--bg-subtle);border-radius:0 var(--r2) var(--r2) 0;font-size:14px;line-height:1.6}
+  .dk-quote p{margin:0;color:var(--fg)} .dk-quote footer{margin-top:var(--s2);font-size:11.5px;color:var(--fg-muted)}
+</style>
+```
 
 ---
 
