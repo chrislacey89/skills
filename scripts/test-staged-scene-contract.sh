@@ -975,13 +975,24 @@ jq -e '.views | type == "array"' <<<"$diff_scene" >/dev/null 2>&1 || fatal "§18
 check "the finished-diff scene has two views, before then after" "before after" \
     "$(jq -r '[.views[].id] | join(" ")' <<<"$diff_scene")"
 clean "every finished-diff step has a source or asserted: true" "$(unmarked_steps <<<"$diff_scene")"
-# hopless_steps: each step with no <repo>:<path>:<line> or <path>:<line> source.
+# hopless_steps: each step whose first source is not a <repo>:<path>:<line> or <path>:<line> cite.
 hopless_steps() {
     jq -r '.views[] | .id as $v | .steps[]
-        | select(((.src // []) | map(select(test("^([A-Za-z0-9._-]+:)?[^ :]+:[0-9]+(-[0-9]+)?$"))) | length) == 0)
+        | select(((.src // [])[0] // "" | test("^([A-Za-z0-9._-]+:)?[^ :]+:[0-9]+(-[0-9]+)?$")) | not)
         | $v + ": " + .c'
 }
-clean "every finished-diff step cites the file:line of its hop" "$(hopless_steps <<<"$diff_scene")"
+clean "every finished-diff step starts its sources with the file:line of its hop" "$(hopless_steps <<<"$diff_scene")"
+flags "a step whose hop cite is not first" "$(jq '.views[0].steps[0].src = ["chrislacey89/skills#849 Problem", "web:src/refunds/client.ts:41"]' <<<"$diff_scene" | hopless_steps)"
+# misbehaving_views: each view toned fail or risk whose steps never mark an item fail or risk.
+misbehaving_views() {
+    jq -r '[.views[] | select(.tone == "fail" or .tone == "risk")] as $bad
+        | if ($bad | length) == 0 then "no view carries a fail or risk tone"
+          else $bad[] | select(([.steps[] | (.set // {}) | to_entries[] | .value] | any(. == "fail" or . == "risk")) | not)
+               | .id + ": toned " + .tone + " but no step marks an item " + .tone end'
+}
+clean "a finished-diff view carries a fail or risk tone, and its steps show it" "$(misbehaving_views <<<"$diff_scene")"
+flags "no view toned fail or risk" "$(jq '.views[0].tone = "ok"' <<<"$diff_scene" | misbehaving_views)"
+flags "a fail tone no step shows" "$(jq '.views[0].steps[].set |= with_entries(select(.value != "fail"))' <<<"$diff_scene" | misbehaving_views)"
 flags "a step citing only an issue" "$(jq '.views[0].steps[0].src = ["chrislacey89/skills#849 Problem"]' <<<"$diff_scene" | hopless_steps)"
 flags "a step with no sources" "$(jq '.views[0].steps[0].src = []' <<<"$diff_scene" | hopless_steps)"
 # Each step's set and at keys name an item the scene draws.
@@ -1011,6 +1022,19 @@ hop_defects() {
         fi
     done <<<"$1"
 }
+# repo_defects: a card with no data-repo, or whose label does not name it.
+repo_defects() {
+    local li repo
+    while IFS= read -r li; do
+        [ -n "$li" ] || continue
+        repo="$(attr data-repo <<<"$li")"
+        [ -n "$repo" ] || { printf 'no repository: %s\n' "$(attr data-step <<<"$li")"; continue; }
+        grep -qF "· $repo<" <<<"$li" || printf 'label does not name %s: %s\n' "$repo" "$(attr data-step <<<"$li")"
+    done <<<"$1"
+}
+clean "every hop card names its repository" "$(repo_defects "$cards")"
+flags "a card with no repository" "$(repo_defects "$(sed '1s/ data-repo="[^"]*"//' <<<"$cards")")"
+flags "a card whose label omits its repository" "$(repo_defects "$(sed '1s/ · [a-z]*</ · </' <<<"$cards")")"
 clean "every hop card starts its data-src with its hop's file:line" "$(hop_defects "$cards")"
 flags "a card citing only an issue" "$(hop_defects "$(sed '1s/data-src="[^"]*"/data-src="chrislacey89\/skills#849"/' <<<"$cards")")"
 flags "an example value on an unasserted card" "$(hop_defects "${cards//class=\"vr-hop asserted\"/class=\"vr-hop\"}")"
