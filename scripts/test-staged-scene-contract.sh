@@ -978,7 +978,8 @@ section "the hop-list form: every card grounded, nothing hidden"
 # -----------------------------------------------------------------------------
 hops="$(awk '/^[*][*]The hop-list form[.][*][*]/ {on = 1} on' <<<"$design_s18" | first_html_fence)"
 [ -n "$hops" ] || fatal "§18 has no hop-list example after '**The hop-list form.**'"
-cards="$(grep -E '<li class="vr-hop[ "]' <<<"$hops")"
+hops_markup="$(without_scripts <<<"$hops")"
+cards="$(grep -E '<li class="vr-hop[ "]' <<<"$hops_markup")"
 n_cards="$(grep -c . <<<"$cards")"
 # hop_defects: a card whose data-src does not start with a file:line, or whose
 # example value is not marked asserted.
@@ -997,13 +998,13 @@ clean "every hop card starts its data-src with its hop's file:line" "$(hop_defec
 flags "a card citing only an issue" "$(hop_defects "$(sed '1s/data-src="[^"]*"/data-src="chrislacey89\/skills#849"/' <<<"$cards")")"
 flags "an example value on an unasserted card" "$(hop_defects "${cards//class=\"vr-hop asserted\"/class=\"vr-hop\"}")"
 if grep -qF 'data-example' <<<"$cards"; then
-    if grep -qF '>example values<' <<<"$hops"; then ok "the list says example values"; else bad "an example value with no 'example values' label"; fi
+    if grep -qF '>example values<' <<<"$hops_markup"; then ok "the list says example values"; else bad "an example value with no 'example values' label"; fi
 fi
 check "cards are numbered 1 to N in order" "$(seq 1 "$n_cards" | paste -sd' ' -)" "$(attr data-step <<<"$cards" | paste -sd' ' -)"
 for b in back next all; do
-    if grep -qF "data-hops=\"$b\"" <<<"$hops"; then ok "the list has its $b control"; else bad "the list has no $b control"; fi
+    if grep -qF "data-hops=\"$b\"" <<<"$hops_markup"; then ok "the list has its $b control"; else bad "the list has no $b control"; fi
 done
-check "the markup is the last step" "Step $n_cards of $n_cards" "$(inner 'class="vr-hops-at"' <<<"$hops")"
+check "the markup is the last step" "Step $n_cards of $n_cards" "$(inner 'class="vr-hops-at"' <<<"$hops_markup")"
 clean "no card is dimmed or hidden in the markup" "$(grep -nE 'is-dim|is-now| hidden' <<<"$cards")"
 hop_script="$(scene_script <<<"$hops")"
 [ -n "$hop_script" ] || fatal "the hop-list example has no script"
