@@ -13,7 +13,7 @@ resolving to nothing. Forward-looking blocks live in this file and `/visual-reca
 them.
 
 **The document has two parts, and they are two rendering modes, not two layouts of one thing.**
-Everything numbered §1–§18 is **Part I — the scroll recap**: a single scrolling column for a
+Everything numbered §1–§19 is **Part I — the scroll recap**: a single scrolling column for a
 reviewer *auditing* a change. **Part II — the walkthrough deck** (§D1–§D9, at the end of this
 file) is a paged, one-idea-per-screen shell for a reviewer being *argued through* a change with a
 causal arc. Both share the §1 token core, the Grounding Rule, secret-redaction, the reading
@@ -2648,6 +2648,213 @@ below also runs that switch; leave its second half out when the page has none.
 - **Don't** let the picture carry a point its list does not: losing the figure never loses the
   finding (`visual-rendering-core.md` §6).
 - **Don't** add state beyond each view's current step, read storage, or make a network call.
+
+---
+
+## 19. Block: reading path (read the code after the trace)
+
+A hop list (§18) shows what happens to one item. It does not show where in the code each step
+happens, and a reader who will review that code still has to find it. A **reading path** is the
+code read in order: four to seven **stops**, each a short excerpt with its real line numbers, a
+plain title, and a note. At two or three of the stops, the reader predicts what the code does
+before the stop explains it. The stops a reader got wrong, or was unsure of, become questions to
+bring to the author.
+
+Use it after a hop list, when the reader will review or maintain code they did not write. Leave it
+out for a change the reader already knows, and for a diff whose hunks are the point: §6's
+annotated diffs walk a change file by file, and a reading path walks the code in the order it runs,
+including lines the diff left alone. In a deck, each stop is a screen after the trace's screen.
+
+**The stops.** The first stop is where the request or the call enters the code. The stops after it
+follow the order the trace's hops run, and the last one is what the code does not do yet, when the
+change leaves something for later work. Each stop's title is what the stop answers, in plain words
+(`What billing accepts`, never `RefundRequest::rules`). Under it come the file and its line range,
+the trace step it belongs to (`from step 2`), and the excerpt: the real lines, copied from the
+file at the head being reviewed, with the lines the note talks about highlighted. Ten to twenty
+lines is enough. When the note needs two places in one long function, show the two ranges, not
+the whole function. A hop card whose code a stop explains links to it (`read the code`), so the
+reader can move from the trace to the code and back.
+
+**Where to ask for a prediction.** Ask only where a reader's first guess is likely to be wrong,
+since a question everyone gets right teaches nothing. Before choosing, read the work item's notes,
+the PR description, and the tests, along with the code, because the best questions usually come
+from these:
+
+- a behavior that deliberately differs from the code it replaces;
+- a decision recorded in the notes that the code alone does not explain;
+- a what-if that a test pins (`if line 22 lost this check, which test fails?`);
+- something the change leaves for later work, which a reader would assume is already done.
+
+Never ask at the first stop, because the reader has nothing to guess from yet, and never at every
+stop. Give two to four choices, each one a reading of the code that a real reader could make, and
+make the wrong choices the misreadings that are likely (*The Programmer's Brain*, Hermans, on misconceptions:
+a wrong guess the reader states is a misconception they can correct, and one they never state
+stays). A **Just show me** link always opens the answer without choosing.
+
+**Every answer cites its proof**: the line it rests on, a test's `file:line`, or the recorded
+decision (the notes, the PR, a §15 trail entry). A prediction whose answer you cannot cite is your
+guess presented as a fact: do not ask it. The answer holds the stop's note, the proof, and one
+**review question**, the question the reader would bring to the author, with its `file:line`.
+Answers are model-authored and cited, like the decision trail (`visual-rendering-core.md` §1);
+there is no asserted answer.
+
+**Answering.** Choosing marks the reader's choice and the right one, each with a word as well as a
+color (`your pick`, `the answer`), and opens the answer. Choosing right sets the stop's verdict to
+`got-it`; choosing wrong sets it to `unsure`, and the reader can change either with **Got it** or
+**Still unsure**. Opening the answer with **Just show me** sets nothing until the reader chooses
+one of those. There is no score, because the point is the questions the reader leaves with.
+
+**The questions panel.** Beside the stops, a panel lists the review question of every stop whose
+verdict is `unsure`, each linking to its stop, and it updates as the reader answers. The page's
+Copy feedback button (`visual-rendering-core.md` §4) carries the same verdicts: each stop with a
+prediction is a feedback unit, `read-<slug>/<stop-slug>`, and the choice the reader made is its
+`recall` part, so whoever reads the feedback sees what the reader guessed.
+
+**With no script, nothing is lost.** Each answer is a native `<details>` that opens by its summary,
+the choice buttons do nothing, and the panel says the questions need the script. Printing opens
+every answer. The answer stays closed until the reader asks for it, which is the one thing this
+block hides, as a framework callout's answer does (`visual-rendering-core.md` §3), and for the same
+reason: a reader who sees the answer first only recognizes it the next time.
+
+Grounding: a stop's `data-src` is its file and line range, and every line number in its excerpt
+lies in that range. The example below is the refund change from §18's hop list, and its code is an
+example, so its stops carry `asserted`.
+
+```html
+<a class="vr-hop-read" href="#read-refund-accepts">read the code</a>
+<!-- ↑ inside a §18 hop card, after its tag: the card's link to the stop that explains it -->
+
+<figure class="vr-read" id="read-refund">
+  <figcaption class="vr-read-title">Reading the refund change, in the order it runs</figcaption>
+  <p class="vr-read-lede">Two stops. At the second one, call what the code does before it tells you.</p>
+  <div class="vr-read-cols">
+    <div class="vr-read-stops">
+      <section class="vr-read-stop asserted" id="read-refund-route" data-src="billing:routes/api.php:14-16">
+        <h3 class="vr-read-h"><span class="vr-read-n">1</span> Where the request comes in</h3>
+        <p class="vr-read-file">billing:routes/api.php:14–16 · from step 1</p>
+        <pre class="vr-read-code"><span class="vr-ln" data-n="14">Route::middleware('auth:web')-&gt;group(function () {</span>
+<span class="vr-ln is-hl" data-n="15">    Route::post('/refunds', [RefundController::class, 'store']);</span>
+<span class="vr-ln" data-n="16">});</span></pre>
+        <p class="vr-read-say"><b>web's request reaches <code>RefundController::store</code>.</b> Laravel checks the request against <code>RefundRequest</code>'s rules before <code>store</code> runs, so that is the next stop.</p>
+      </section>
+      <section class="vr-read-stop asserted" id="read-refund-accepts" data-feedback-id="read-refund/accepts" data-feedback-kind="read" data-src="billing:app/Http/Requests/RefundRequest.php:18-24">
+        <h3 class="vr-read-h"><span class="vr-read-n">2</span> What billing accepts</h3>
+        <p class="vr-read-file">billing:app/Http/Requests/RefundRequest.php:18–24 · from step 2</p>
+        <pre class="vr-read-code"><span class="vr-ln" data-n="18">public function rules(): array</span>
+<span class="vr-ln" data-n="19">{</span>
+<span class="vr-ln" data-n="20">    return [</span>
+<span class="vr-ln" data-n="21">        'id' =&gt; ['required', 'string'],</span>
+<span class="vr-ln is-hl" data-n="22">        'status' =&gt; ['required', Rule::in(['pending', 'canceled'])],</span>
+<span class="vr-ln" data-n="23">    ];</span>
+<span class="vr-ln" data-n="24">}</span></pre>
+        <div class="vr-read-ask">
+          <p class="vr-read-q"><b>Call it first.</b> A web build released before this change still sends <code>cancelled</code>, with two Ls. What does billing answer now?</p>
+          <ol class="vr-read-picks">
+            <li><button type="button" data-pick>It accepts it</button></li>
+            <li><button type="button" data-pick data-right>422, refused</button></li>
+            <li><button type="button" data-pick>It rewrites it to <code>canceled</code></button></li>
+          </ol>
+          <details class="vr-read-answer">
+            <summary>Just show me</summary>
+            <p><b>422, refused.</b> Line 22 lists one spelling, and the change replaced the old one rather than adding the new one beside it. Nothing rewrites a status before the check.</p>
+            <p class="vr-read-proof">proof: billing:tests/Feature/RefundRequestTest.php:31</p>
+            <p class="vr-read-review"><b>Review question:</b> should billing keep accepting <code>cancelled</code> until every web build sends the new spelling? (RefundRequest.php:22)</p>
+            <p class="vr-read-sure"><button type="button" data-sure="got-it">Got it</button><button type="button" data-sure="unsure">Still unsure</button></p>
+          </details>
+          <input type="hidden" data-feedback-recall>
+        </div>
+      </section>
+    </div>
+    <aside class="vr-read-qs" aria-live="polite">
+      <h3 class="vr-read-qs-h">Your questions</h3>
+      <p class="vr-read-qs-none">A stop you miss or mark unsure adds its question here. Without the script, each answer's review question is under its stop.</p>
+      <ol class="vr-read-qs-list"></ol>
+    </aside>
+  </div>
+  <p class="vr-read-ex">example code: these files are not from a real change</p>
+</figure>
+<style>
+  .vr-read{margin:0;font-family:var(--sans);color:var(--fg)} .vr-read-title{font-size:17px;font-weight:650}
+  .vr-read-lede{max-width:var(--measure);margin:var(--s2) 0 var(--s4);font-size:15px;line-height:1.55;color:var(--fg-muted)}
+  .vr-read-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,300px);gap:var(--s5);align-items:start}
+  @media (max-width:900px){.vr-read-cols{grid-template-columns:minmax(0,1fr)}}
+  .vr-read-stops{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s4)}
+  .vr-read-stop{padding:var(--s4) var(--s5);border:1px solid var(--border);border-radius:var(--r2);background:var(--bg-elev);font-size:15px;line-height:1.55;scroll-margin-top:var(--s5)}
+  .vr-read-h{display:flex;gap:var(--s2);align-items:baseline;margin:0;font-size:16px;font-weight:650}
+  .vr-read-n{font:700 12px/1.4 var(--mono);color:var(--fg-muted)}
+  .vr-read-file,.vr-read-proof{margin:var(--s1) 0 0;font:12px/1.6 var(--mono);color:var(--fg-muted);overflow-wrap:anywhere}
+  .vr-read-code{margin:var(--s3) 0 0;padding:var(--s3) 0;border:1px solid var(--border);border-radius:var(--r2);background:var(--bg-inset);font:13px/1.7 var(--mono);color:var(--fg);white-space:normal;overflow-x:auto}
+  .vr-ln{display:block;min-width:max-content;padding:0 var(--s4) 0 0;white-space:pre;border-left:3px solid transparent} .vr-ln::before{content:attr(data-n);display:inline-block;width:4ch;margin-right:var(--s3);text-align:right;color:var(--fg-muted)}
+  .vr-ln.is-hl{border-left-color:var(--accent);background:var(--accent-dim)}
+  .vr-read-say,.vr-read-q,.vr-read-answer p{max-width:var(--measure);margin:var(--s3) 0 0;color:var(--fg-muted)} .vr-read-stop b{color:var(--fg)}
+  .vr-read-stop code{font-family:var(--mono);font-size:.92em;color:var(--fg)}
+  .vr-read-ask{margin-top:var(--s3);padding:var(--s3) var(--s4);border-left:3px solid var(--accent);background:var(--bg-inset);border-radius:0 var(--r2) var(--r2) 0}
+  .vr-read-picks{list-style:none;display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s3) 0 0;padding:0}
+  .vr-read button{padding:6px 14px;border:1px solid var(--border-strong);border-radius:var(--r1);background:var(--bg-elev);color:var(--fg);font:600 13px var(--sans);cursor:pointer}
+  .vr-read button:disabled{cursor:default}
+  .vr-read-picks .is-right{border-color:var(--add)} .vr-read-picks .is-right::after{content:" · the answer";color:var(--add)}
+  .vr-read-picks .is-picked::after{content:" · your pick";color:var(--del)} .vr-read-picks .is-picked.is-right::after{content:" · your pick, right";color:var(--add)}
+  .vr-read-picks .is-picked:not(.is-right){border-color:var(--del)}
+  .vr-read-answer{margin-top:var(--s3)} .vr-read-answer summary{width:fit-content;cursor:pointer;color:var(--accent);font-weight:600}
+  .vr-read-sure{display:flex;gap:var(--s2)} .vr-read-sure [aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+  .vr-read-qs{position:sticky;top:var(--s4);padding:var(--s4);border:1px solid var(--border);border-radius:var(--r2);background:var(--bg-elev);font-size:14px;line-height:1.5}
+  .vr-read-qs-h{margin:0;font-size:15px} .vr-read-qs-none{margin:var(--s2) 0 0;color:var(--fg-muted)}
+  .vr-read-qs-list{margin:var(--s2) 0 0;padding-left:var(--s4)} .vr-read-qs-list li+li{margin-top:var(--s2)} .vr-read-qs-list a{color:var(--fg)}
+  .vr-read-ex{font-size:13px;color:var(--fg-muted)}
+  .vr-hop-read{display:inline-block;margin:var(--s3) 0 0 var(--s2);font-size:13px;color:var(--accent)}
+  @media print{.vr-read-picks,.vr-read-sure,.vr-read-qs{display:none}}
+</style>
+<script>
+  // §19 reading path: a stop's verdict and the reader's choice are its only state.
+  (function () {
+    document.querySelectorAll('.vr-read').forEach(function (fig) {
+      var list = fig.querySelector('.vr-read-qs-list'), none = fig.querySelector('.vr-read-qs-none');
+      function refresh() {
+        list.replaceChildren();
+        fig.querySelectorAll('.vr-read-stop').forEach(function (stop) {
+          stop.querySelectorAll('[data-sure]').forEach(function (b) {
+            b.setAttribute('aria-pressed', b.dataset.sure === stop.dataset.verdict ? 'true' : 'false');
+          });
+          if (stop.dataset.verdict !== 'unsure') return;
+          var li = document.createElement('li'), a = document.createElement('a');
+          a.href = '#' + stop.id;
+          a.textContent = stop.querySelector('.vr-read-review').textContent.replace(/^Review question:\s*/, '');
+          li.appendChild(a);
+          list.appendChild(li);
+        });
+        none.textContent = list.children.length ? '' : 'A stop you miss or mark unsure adds its question here.';
+      }
+      fig.querySelectorAll('.vr-read-ask').forEach(function (ask) {
+        var stop = ask.closest('.vr-read-stop'), picks = ask.querySelectorAll('[data-pick]');
+        picks.forEach(function (b) {
+          b.onclick = function () {
+            picks.forEach(function (o) { o.disabled = true; o.classList.toggle('is-right', o.hasAttribute('data-right')); });
+            b.classList.add('is-picked');
+            ask.querySelector('[data-feedback-recall]').value = b.textContent.trim();
+            stop.dataset.verdict = b.hasAttribute('data-right') ? 'got-it' : 'unsure';
+            ask.querySelector('.vr-read-answer').open = true;
+            refresh();
+          };
+        });
+        ask.querySelectorAll('[data-sure]').forEach(function (b) {
+          b.onclick = function () { stop.dataset.verdict = b.dataset.sure; refresh(); };
+        });
+      });
+      refresh();
+    });
+    window.addEventListener('beforeprint', function () {
+      document.querySelectorAll('.vr-read-answer').forEach(function (d) { d.open = true; });
+    });
+  })();
+</script>
+```
+
+- **Do** read the work item's notes and the tests before choosing where to ask, and cite every
+  answer.
+- **Do** copy each excerpt from the file at the head under review, line numbers included.
+- **Don't** ask at every stop, keep a score, or hide anything but an answer.
+- **Don't** read storage or make a network call: a stop's verdict lives in the page until it is
+  closed, and the feedback carries it out.
 
 ---
 

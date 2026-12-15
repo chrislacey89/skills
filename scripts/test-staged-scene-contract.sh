@@ -22,7 +22,7 @@
 # it with the markup, which is what keeps the two one picture.
 #
 # WHAT IT PINS, extracted from the real files rather than restated:
-#   1. §18 is the last numbered block, and core §3, core §4, and SKILL.md
+#   1. §18 follows §17 and comes before §19, and core §3, core §4, and SKILL.md
 #      carry it.
 #   2. The example, as markup alone: views present and visible, the key above
 #      them, one list item per step with the same caption and source, every
@@ -156,11 +156,12 @@ slug="$(jq -r '.id' <<<"$data")"
 view_ids="$(jq -r '.views[].id' <<<"$data")"
 
 # -----------------------------------------------------------------------------
-section "§18 is the last numbered block and is registered"
+section "§18 follows §17 and is registered"
 # -----------------------------------------------------------------------------
-check "§18 follows §17 and nothing numbered follows it" "17 18" \
-    "$(sed -n '/^# Part II/q; p' "$DESIGN" | sed -nE 's/^## ([0-9]+)[.] .*/\1/p' | tail -2 | paste -sd' ' -)"
-check "Do's and Don'ts follows §18" "## Do's and Don'ts" \
+# §19 (the reading path, pinned by test-reading-path-contract.sh) follows it.
+check "§18 follows §17, and §19 follows §18" "17 18 19" \
+    "$(sed -n '/^# Part II/q; p' "$DESIGN" | sed -nE 's/^## ([0-9]+)[.] .*/\1/p' | grep -A1 -B1 -x 18 | paste -sd' ' -)"
+check "§19 follows §18" "## 19. Block: reading path (read the code after the trace)" \
     "$(awk '/^## 18[.] / {on = 1; next} on && /^## / {print; exit}' "$DESIGN")"
 if grep -qF '§18' < <(span '^## §D2[.] ' '^## §D3[.] ' <"$DESIGN"); then ok "§D2 places §18 in a deck"; else bad "§D2 does not mention §18"; fi
 if grep -qE '^\| \*\*staged scene\*\* \|.*forward-looking' "$CORE"; then ok "core §3's table has a forward-looking staged scene row"; else bad "core §3's table has no forward-looking staged scene row"; fi

@@ -500,6 +500,11 @@ jobs:
       - name: Run staged scene contract suite
         run: bash scripts/test-staged-scene-contract.sh
 
+      # /visual-recap's reading path: the design's §19 example, its stops,
+      # predictions, and proofs checked as markup, and its script run under node.
+      - name: Run reading path contract suite
+        run: bash scripts/test-reading-path-contract.sh
+
       # scripts/shellcheck-pinned.sh against stubs: a local-release fallback
       # exits 3 unless overridden, and the Docker tier is the pinned run (#814).
       - name: Run shellcheck-pinned fallback suite
