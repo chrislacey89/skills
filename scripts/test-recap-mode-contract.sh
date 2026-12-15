@@ -289,9 +289,44 @@ d1="$(printf '%s' "$part2" | extract /dev/stdin '^## §D1\. ' '^## §D2\.')"
 # Pull the canonical rule's two clauses out of §D1 and require the skill to
 # carry both. A rule stated only in a bundled reference is a rule the always-on
 # surface can drift from — which is the defect at the top of this file.
-for clause in 'one story the screens advance' 'auditing parallel hunks'; do
-    assert_has "$d1"       "$clause" "§D1's selection rule contains '$clause'"
-    assert_has "$skill_txt" "$clause" "the skill's Step 1 restates '$clause' from §D1"
+#
+# The rule is read from its own bolded lines, not from the whole section: the
+# learner clause also appears in the prose around it, so a whole-file match
+# would pass on a one-line rule that had dropped it (#851).
+# rule_span <start-regex>: the bolded rule from its first line to the line that
+# closes it with `**`, or to the end of its paragraph when the closing `**` is
+# mid-line. Without the blank-line stop a moved closer reads on into the prose
+# below, where the learner clause appears again, and the clause check passes
+# with the clause gone from the rule.
+rule_span() { awk -v start="$1" '$0 ~ start {on = 1} on && /^$/ {exit} on {print} on && /[*][*]$/ {exit}'; }
+d1_rule="$(rule_span '^[*][*]Is there one story' <<<"$d1")"
+[ -n "$d1_rule" ] || fatal "§D1 has no bolded rule starting '**Is there one story'."
+# The intro near the top of the doc restates the rule in a bolded span that
+# wraps across two lines, so it is read the same way from the file's head.
+intro_rule="$(rule_span '[*][*]is there one story' <"$design")"
+[ -n "$intro_rule" ] || fatal "the design doc's intro has no bolded rule starting '**is there one story'."
+# Self-test of the extraction: a rule whose closing `**` is mid-line, with the
+# learner clause deleted and the clause repeated in the prose below, must not
+# read as containing it.
+planted="$(printf '%s\n' '**Is there one story the screens advance? -> deck.' 'Is the reviewer auditing parallel hunks? -> scroll.** trailing' '' 'a reader still learning the domain')"
+planted_rule="$(rule_span '^[*][*]Is there one story' <<<"$planted")"
+if has "$planted_rule" 'auditing parallel hunks' && ! has "$planted_rule" 'still learning the domain'; then
+    ok "the rule extraction stops at its paragraph when the closing ** is mid-line"
+else
+    bad "the rule extraction read past its paragraph into the prose below"
+fi
+skill_rule="$(grep -F '> **Is there one story' <<<"$skill_txt" || true)"
+[ -n "$skill_rule" ] || fatal "the skill's Step 1 has no '> **Is there one story' rule line."
+claude_rule="$(grep -F '`/visual-recap` is an optional side-route' "$claude_md" || true)"
+overview_rule="$(grep -F '`/visual-recap` is an optional side-route' "$overview" || true)"
+[ -n "$claude_rule" ] || fatal "CLAUDE.md has no '/visual-recap is an optional side-route' bullet."
+[ -n "$overview_rule" ] || fatal "SYSTEM-OVERVIEW.md has no '/visual-recap is an optional side-route' bullet."
+for clause in 'one story the screens advance' 'still learning the domain' 'auditing parallel hunks'; do
+    assert_has "$d1_rule"       "$clause" "§D1's selection rule contains '$clause'"
+    assert_has "$intro_rule"    "$clause" "the design doc's intro restates '$clause' from §D1"
+    assert_has "$skill_rule"    "$clause" "the skill's Step 1 rule restates '$clause' from §D1"
+    assert_has "$claude_rule"   "$clause" "CLAUDE.md's /visual-recap bullet restates '$clause'"
+    assert_has "$overview_rule" "$clause" "SYSTEM-OVERVIEW.md's /visual-recap bullet restates '$clause'"
 done
 assert_has "$skill_txt" 'Part II' "the skill routes readers to Part II by name"
 assert_has "$skill_txt" 'Part I'  "the skill routes readers to Part I by name"

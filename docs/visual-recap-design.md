@@ -18,8 +18,8 @@ reviewer *auditing* a change. **Part II — the walkthrough deck** (§D1–§D9,
 file) is a paged, one-idea-per-screen shell for a reviewer being *argued through* a change with a
 causal arc. Both share the §1 token core, the Grounding Rule, secret-redaction, the reading
 budget, and the transient-artifact rule; they differ in shell and reading order only. The
-selection rule is one line and lives in §D1: **is there one story the screens advance? deck. Is
-the reviewer auditing parallel hunks? scroll.**
+selection rule is one line and lives in §D1: **is there one story the screens advance, or is
+the reader still learning the domain? deck. Is the reviewer auditing parallel hunks? scroll.**
 
 > **This is a reference you inline, not a library you ship.** Exactly like the
 > `recap-feedback v1` serializer in `visual-rendering-core.md` §4: copy the token core and
@@ -103,6 +103,9 @@ this section).
     --flag-risky:hsl(356 66% 52%);
     /* the opt-in sixth callout kind (§6) — labels a line, never a file */
     --flag-fw:hsl(188 74% 34%);
+    /* repository identity in a multi-repo trace (the hop list, §18) — carries no status */
+    --repo-a:hsl(335 66% 50%);
+    --repo-b:hsl(85 60% 36%);
     /* syntax tokens — language-agnostic roles (mapping table below the block),
        tuned to never clash with add/del */
     --sx-k:hsl(265 60% 52%);  /* keyword / command */
@@ -141,6 +144,8 @@ this section).
       --flag-mech:hsl(220 12% 62%);
       --flag-risky:hsl(2 82% 70%);
       --flag-fw:hsl(186 70% 60%);
+      --repo-a:hsl(335 82% 72%);
+      --repo-b:hsl(85 62% 58%);
       --sx-k:hsl(266 86% 80%);
       --sx-f:hsl(212 94% 78%);
       --sx-v:hsl(312 84% 78%);
@@ -175,6 +180,8 @@ this section).
     --flag-mech:hsl(220 12% 62%);
     --flag-risky:hsl(2 82% 70%);
     --flag-fw:hsl(186 70% 60%);
+    --repo-a:hsl(335 82% 72%);
+    --repo-b:hsl(85 62% 58%);
     --sx-k:hsl(266 86% 80%);
     --sx-f:hsl(212 94% 78%);
     --sx-v:hsl(312 84% 78%);
@@ -842,11 +849,12 @@ unreadable, the unit is too big — narrow the excerpt to the lines that actuall
 **The one switch: a behavior comparison coupled to a trace.** Everything above holds for two
 states of code, config, a schema, or a rendered surface: those stay co-visible, always. One
 comparison may use a switch instead: a before and after of *behavior*, what happens to the data
-over time, drawn as small timelines for one or two real cases, on a page that also traces one
-item through the change (§18, *follow one item*). The switch is allowed only when flipping it
-also moves that trace to the step where the behavior differs, so the reader sees the timeline
-change and the hop that changes it together. A switch that drives a timeline alone is the
-toggle this section forbids.
+over time, drawn as small timelines for one or two real cases, on a page that also draws one
+item's path through the change as a before and an after hop list (§18, *The hop-list form*).
+The switch is allowed only when flipping it also moves that state's hop list to the step where
+the behavior differs, so the reader sees the timeline change and the hop that changes it
+together. A switch that drives a
+timeline alone is the toggle this section forbids.
 
 - **It names the step it drives.** `data-drives="<before trace id>:<step> <after trace id>:<step>"`,
   the id of the §18 hop list for each state and the 1-based step the switch moves that list to when
@@ -2371,7 +2379,10 @@ once per page, a figure per scene, and the script once, after the last figure.
 **The hop-list form.** A finished-diff trace whose path is a straight line, no branch and no
 loop, may be drawn as a hop list instead of the picture above: a vertical list of numbered
 cards, one per hop, each card's left border in its repository's color and the repository named
-on the card, so color is never the only signal. Back, Next, and Show all move through it, with a
+on the card, so color is never the only signal. The borders take `--repo-a`, `--repo-b`, … in the order the repositories first
+appear, and these tokens carry no status. A repository keeps one color in every list on
+the page; whether a hop went wrong is said in the card's text and the list's caption, never by
+recoloring the border. Back, Next, and Show all move through it, with a
 `Step n of N` label; the current card is lit, and the cards after it are dimmed, never hidden.
 A path that branches stays a picture. The grounding is the mapping's above, card by card: the
 card's `data-src` starts with its hop's `file:line`, a value comes from a fixture cited in the
@@ -2383,20 +2394,20 @@ lit and the label reading `Step N of N`, so the list reads whole with no script.
 ```html
 <div class="vr-hops-pair">
 <figure class="vr-hops" id="hops-refund-before" data-feedback-id="hops-refund-before" data-feedback-kind="hops">
-  <figcaption class="vr-hops-title">One canceled refund, from web to billing's ledger, before the change</figcaption>
+  <figcaption class="vr-hops-title">One canceled refund, from web to billing's ledger, before the change, where billing refuses it with a 422</figcaption>
   <ol class="vr-hops-list">
-    <li class="vr-hop" data-step="1" data-repo="web" style="--hop:var(--accent)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18"><span class="vr-hop-n">1 · web</span>web sends the refund with status 'canceled'.<span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</span></li>
-    <li class="vr-hop" data-step="2" data-repo="billing" style="--hop:var(--flag-risk)" data-src="billing:app/Http/Requests/RefundRequest.php:22"><span class="vr-hop-n">2 · billing</span>billing's rule lists only 'cancelled', so the request is a 422.<span class="vr-hop-src">billing:app/Http/Requests/RefundRequest.php:22</span></li>
-    <li class="vr-hop" data-step="3" data-repo="billing" style="--hop:var(--flag-risk)" data-src="billing:app/Http/Controllers/RefundController.php:37"><span class="vr-hop-n">3 · billing</span>Nothing reaches the ledger.<span class="vr-hop-src">billing:app/Http/Controllers/RefundController.php:37</span></li>
+    <li class="vr-hop" data-step="1" data-repo="web" style="--hop:var(--repo-a)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18"><span class="vr-hop-n">1 · web</span>web sends the refund with status 'canceled'.<span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</span></li>
+    <li class="vr-hop" data-step="2" data-repo="billing" style="--hop:var(--repo-b)" data-src="billing:app/Http/Requests/RefundRequest.php:22"><span class="vr-hop-n">2 · billing</span>billing's rule lists only 'cancelled', so the request is a 422.<span class="vr-hop-src">billing:app/Http/Requests/RefundRequest.php:22</span></li>
+    <li class="vr-hop" data-step="3" data-repo="billing" style="--hop:var(--repo-b)" data-src="billing:app/Http/Controllers/RefundController.php:37"><span class="vr-hop-n">3 · billing</span>Nothing reaches the ledger.<span class="vr-hop-src">billing:app/Http/Controllers/RefundController.php:37</span></li>
   </ol>
   <div class="vr-hops-ctl"><button type="button" data-hops="back">Back</button><button type="button" data-hops="next">Next</button><button type="button" data-hops="all">Show all</button><span class="vr-hops-at" aria-live="polite">Step 3 of 3</span></div>
 </figure>
 <figure class="vr-hops" id="hops-refund-after" data-feedback-id="hops-refund-after" data-feedback-kind="hops">
   <figcaption class="vr-hops-title">One canceled refund, from web to billing's ledger, after the change</figcaption>
   <ol class="vr-hops-list">
-    <li class="vr-hop" data-step="1" data-repo="web" style="--hop:var(--accent)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18"><span class="vr-hop-n">1 · web</span>web sends the refund with status 'canceled'.<span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</span></li>
-    <li class="vr-hop" data-step="2" data-repo="billing" style="--hop:var(--flag-new)" data-src="billing:app/Http/Requests/RefundRequest.php:22"><span class="vr-hop-n">2 · billing</span>billing's rule now lists 'canceled', so the request passes.<span class="vr-hop-src">billing:app/Http/Requests/RefundRequest.php:22</span></li>
-    <li class="vr-hop asserted" data-step="3" data-repo="billing" style="--hop:var(--flag-new)" data-src="billing:app/Http/Controllers/RefundController.php:37"><span class="vr-hop-n">3 · billing</span>The ledger records it as refund <span data-example>r_1042</span>.<span class="vr-hop-src">billing:app/Http/Controllers/RefundController.php:37 · asserted</span></li>
+    <li class="vr-hop" data-step="1" data-repo="web" style="--hop:var(--repo-a)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18"><span class="vr-hop-n">1 · web</span>web sends the refund with status 'canceled'.<span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</span></li>
+    <li class="vr-hop" data-step="2" data-repo="billing" style="--hop:var(--repo-b)" data-src="billing:app/Http/Requests/RefundRequest.php:22"><span class="vr-hop-n">2 · billing</span>billing's rule now lists 'canceled', so the request passes.<span class="vr-hop-src">billing:app/Http/Requests/RefundRequest.php:22</span></li>
+    <li class="vr-hop asserted" data-step="3" data-repo="billing" style="--hop:var(--repo-b)" data-src="billing:app/Http/Controllers/RefundController.php:37"><span class="vr-hop-n">3 · billing</span>The ledger records it as refund <span data-example>r_1042</span>.<span class="vr-hop-src">billing:app/Http/Controllers/RefundController.php:37 · asserted</span></li>
   </ol>
   <p class="vr-hops-ex">example values</p>
   <div class="vr-hops-ctl"><button type="button" data-hops="back">Back</button><button type="button" data-hops="next">Next</button><button type="button" data-hops="all">Show all</button><span class="vr-hops-at" aria-live="polite">Step 3 of 3</span></div>
@@ -2519,8 +2530,8 @@ semantics, and no runtime dependency.
 
 ## §D1. Mode selection (answer this before rendering anything)
 
-**Is there one story the screens advance? → deck. Is the reviewer auditing parallel hunks? →
-scroll.**
+**Is there one story the screens advance, or is the reader still learning the domain? → deck.
+Is the reviewer auditing parallel hunks? → scroll.**
 
 | Take the **deck** when | Take the **scroll** when |
 |---|---|
@@ -2530,7 +2541,9 @@ scroll.**
 | The prose is doing the work and the code excerpts are evidence for it | The code is doing the work and the prose is a label on it |
 
 When both fit, take the scroll — it is the cheaper artifact and the reviewer can always be
-walked through it in chat. When neither fits because the diff is small or obvious, render
+walked through it in chat. The exception is a reader still learning the domain the change
+touches: they take the deck even when the diff looks like an audit, because the scroll's prose
+assumes the project's language and the premise screen (§D6) is where they get it. When neither fits because the diff is small or obvious, render
 nothing; the skip gate outranks both modes.
 
 **The deck does not replace the scroll for narrative-shaped code audits.** A deck screen still
@@ -2778,7 +2791,9 @@ words for them); the reader is told the arc up front on the first screen.
    the hook, the schema constraint. If a change has no mechanism, this group is where you say so
    in as many words, rather than leaving its absence to be inferred. In multi-repo mode the seam
    screens (§16) open this group: where the two sides must agree is the first thing that has to
-   hold. A *follow one item* scene (§18) sits here too when it shows the path the item takes.
+   hold. A *follow one item* trace (§18) sits here too when it shows the path the item takes,
+   as a scene or a hop list. A §7 behavior switch goes on the same screen as the two hop lists it
+   drives, since a list on a hidden screen moves where the reader cannot see it.
 4. **Aftermath** — what was fixed versus filed, what is deliberately still open, what the reviewer
    is being asked to decide, and the lesson that rode along. This is also where the **Copy
    feedback** block goes when the deck is being handed off rather than walked through in the room
