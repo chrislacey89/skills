@@ -46,7 +46,7 @@
 #      list whose every card names the party the item is at, cites its hop,
 #      and carries a bold sentence, a payload, and a change tag; a card
 #      that splits shows both branches; each party has one color of its own
-#      from §1, named in the key; a carried value appears in two or more cards
+#      from §1, and the route above the cards matches them; a carried value appears in two or more cards
 #      and lights in all of them. A §7 behavior switch names the card where
 #      the behavior splits (data-drives), flipping it moves the list there and
 #      nothing moves on load, and its markup carries both states.
@@ -1043,15 +1043,22 @@ party_defect() {
 part_defect() {
     grep -qE 'class="vr-hop-say"><b>[^<]+[.?]</b>' <<<"$1" || printf 'no bold sentence: %s\n' "$(step_of "$1")"
     grep -qE 'class="vr-hop-pay">[^ ]' <<<"$1" || printf 'no payload: %s\n' "$(step_of "$1")"
-    grep -qE 'class="vr-hop-tag">no change<|class="vr-hop-tag is-new">new: [^<]|class="vr-hop-tag is-changed">changed: [^<]|class="vr-hop-tag is-todo">not built yet: [^<]' <<<"$1" \
+    grep -qE 'class="vr-hop-tag">code unchanged<|class="vr-hop-tag is-new">new: [^<]|class="vr-hop-tag is-changed">changed: [^<]|class="vr-hop-tag is-todo">not built yet: [^<]' <<<"$1" \
         || printf 'no change tag: %s\n' "$(step_of "$1")"
-    grep -qE 'class="vr-hop-src">[^<]' <<<"$1" || printf 'no source line: %s\n' "$(step_of "$1")"
+    grep -qE '<details class="vr-hop-src"><summary>source</summary>[^<]' <<<"$1" || printf 'no source: %s\n' "$(step_of "$1")"
 }
-# A card with one branch and not the other, or a branch hidden in the markup.
+# A card whose branches are not a whole pair (before and after, or ok and
+# fail), a before and after that mark no difference, or a branch hidden in the
+# markup.
 branch_defect() {
-    local b a
-    b="$(grep -oE 'data-when="before"' <<<"$1" | grep -c .)"; a="$(grep -oE 'data-when="after"' <<<"$1" | grep -c .)"
-    [ "$b" = "$a" ] || printf '%s before and %s after: %s\n' "$b" "$a" "$(step_of "$1")"
+    local w
+    w="$(grep -oE 'data-when="[^"]*"' <<<"$1" | sed 's/data-when="//;s/"//' | sort | paste -sd' ' -)"
+    case "$w" in
+        ''|'fail ok') ;;
+        'after before')
+            if ! grep -qF '<del>' <<<"$1" || ! grep -qF '<ins>' <<<"$1"; then printf 'no marked difference: %s\n' "$(step_of "$1")"; fi ;;
+        *) printf 'branches are not a pair (%s): %s\n' "$w" "$(step_of "$1")" ;;
+    esac
     if grep -qE 'data-when="[a-z]*"[^>]* hidden' <<<"$1"; then printf 'hidden branch: %s\n' "$(step_of "$1")"; fi
 }
 cards="$(cards_of <<<"$hops_markup")"
@@ -1074,10 +1081,31 @@ flags "a change tag that does not name the thing" "$(each_card part_defect "${ca
 clean "a card that splits shows both branches" "$(each_card branch_defect "$cards")"
 if grep -qF 'data-when="before"' <<<"$cards"; then ok "the example shows a hop where the behavior splits"; else bad "the example shows no hop where the behavior splits"; fi
 flags "a card with only its after branch" "$(each_card branch_defect "${cards//data-when=\"before\"/data-x}")"
+flags "a before and after with nothing marked as different" "$(each_card branch_defect "$(sed -E 's/<\/?(del|ins)>//g' <<<"$cards")")"
 flags "a branch hidden in the markup" "$(each_card branch_defect "${cards//data-when=\"before\"/data-when=\"before\" hidden}")"
 if grep -qF 'vr-hops-ex">example values' <<<"$hops_markup"; then ok "the list says example values"; else bad "an example value with no 'example values' label"; fi
 check "the markup is the last step" "Step $n_cards of $n_cards" "$(inner 'class="vr-hops-at"' <<<"$hops_markup")"
 clean "no card is dimmed, lit, or hidden in the markup" "$(grep -nE 'is-dim|is-now|is-lit|<li [^>]* hidden' <<<"$cards")"
+
+# route_defects <markup>: the route's stops and the cards disagree on count,
+# order, party, color, or the card each stop links to.
+route_defects() {
+    local want got
+    want="$(while IFS= read -r li; do
+        printf '#%s %s %s %s\n' "$(attr id <<<"$li")" "$(sed -nE 's/.* style="--hop:([^"]*)".*/\1/p' <<<"$li")" "$(step_of "$li")" "$(attr data-party <<<"$li")"
+    done <<<"$(cards_of <<<"$1")")"
+    got="$(awk '/class="vr-hops-route"/ {on = 1} on {print} on && /<\/ol>/ {exit}' <<<"$1" | sed -nE 's/.*<a class="vr-hops-go" href="([^"]*)" style="--hop:([^"]*)"><b>([^<]*)<\/b> [^<]+<.*/\1 \2 \3/p')"
+    [ "$want" = "$got" ] || diff <(printf '%s\n' "$want") <(printf '%s\n' "$got")
+}
+clean "the route has one stop per card, in its party's name and color, saying what happens there" "$(route_defects "$hops_markup")"
+flags "a route missing a stop" "$(route_defects "$(sed '/href="#hops-refund-3"/d' <<<"$hops_markup")")"
+flags "a stop that names a party and not what it does" "$(route_defects "$(sed 's/<\/b> checks the spelling/<\/b>/' <<<"$hops_markup")")"
+flags "a stop that links to another card" "$(route_defects "${hops_markup//href=\"#hops-refund-3\"/href=\"#hops-refund-2\"}")"
+flags "a stop in another party's color" "$(route_defects "$(sed '/href="#hops-refund-3"/s/--party-c/--party-a/' <<<"$hops_markup")")"
+if [ "$(grep -n 'class="vr-hops-end"' <<<"$hops_markup" | cut -d: -f1)" -lt "$(grep -n 'class="vr-hops-route"' <<<"$hops_markup" | cut -d: -f1)" ]; then ok "the ending is stated before the route"; else bad "the ending is not stated before the route"; fi
+# The ending names both outcomes, not only the new one.
+check "the ending says what happens both ways" 2 "$(grep -F 'class="vr-hops-end"' <<<"$hops_markup" | grep -oE '<b>[A-Z][^<]*:</b> [^<]+' | grep -c .)"
+if grep -qF 'class="vr-hops-stop"' <<<"$hops_markup"; then ok "the route says where the old behavior ends"; else bad "the route does not say where the old behavior ends"; fi
 
 # missing_controls <markup>: each of back, next and all with no button in the
 # markup. The script names all three in its selectors, so it is stripped here,
@@ -1093,9 +1121,8 @@ clean "the list has its back, next and all controls" "$(missing_controls "$hops"
 flags "a fence whose Show all button is gone, script still in it" "$(missing_controls "$(sed 's/<button type="button" data-hops="all">[^<]*<\/button>//g' <<<"$hops")")"
 
 # party_color_defects <markup>: a party with more than one border color, two
-# parties sharing one, a color that is not a --party-* token §1 defines, or a
-# party on a card that the key does not name in its color. A card whose color
-# cannot be read is named, never skipped.
+# parties sharing one, or a color that is not a --party-* token §1 defines. A
+# card whose color cannot be read is named, never skipped.
 party_color_defects() {
     local all pairs card party tok dup
     all="$(cards_of <<<"$1")"
@@ -1115,19 +1142,32 @@ party_color_defects() {
     while read -r party tok; do
         [ -n "$party" ] || continue
         grep -qE "^ *$tok:" "$DESIGN" || printf 'not a token the core defines: %s\n' "$tok"
-        grep -qF "class=\"vr-hops-party\" style=\"--hop:var($tok)\">$party<" <<<"$1" || printf 'the key does not name %s in %s\n' "$party" "$tok"
     done <<<"$pairs"
 }
-clean "each party keeps one color of its own, defined in §1 and named in the key" "$(party_color_defects "$hops_markup")"
+clean "each party keeps one color of its own, defined in §1" "$(party_color_defects "$hops_markup")"
 flags "a party recolored on one card" "$(party_color_defects "$(sed '/data-step="4"/s/--party-a/--party-d/' <<<"$hops_markup")")"
 flags "two parties in one color" "$(party_color_defects "${hops_markup//--party-b/--party-a}")"
 flags "a card in a status color" "$(party_color_defects "$(sed '/data-step="2"/s/--party-b/--flag-new/' <<<"$hops_markup")")"
 flags "a card with a raw color" "$(party_color_defects "$(sed '/data-step="2"/s/var(--party-b)/hsl(10 80% 50%)/' <<<"$hops_markup")")"
 flags "a party token the core does not define" "$(party_color_defects "${hops_markup//--party-b/--party-z}")"
-flags "a party missing from the key" "$(party_color_defects "$(sed '/class="vr-hops-party"/d' <<<"$hops_markup")")"
 # The prose names the range; a token outside it, or a letter short of it, is a promise §1 breaks.
 named="$(grep -oE -- '`--party-[a-z]` to `--party-[a-z]`' <<<"$design_s18" | tr -d '`')"
 check "§18 names the range of party tokens §1 defines" "$(grep -oE '^ *--party-[a-z]:' <<<"$tokens" | tr -d ' :' | sort -u | sed -n '1p;$p' | paste -sd' ' -)" "${named/ to / }"
+
+# cast_defects <markup>: a followed value the reader is never introduced to
+# before the cards, or a name with no meaning beside it.
+cast_defects() {
+    local cast name
+    cast="$(awk '/class="vr-hops-cast"/ {on = 1} on {print} on && /<\/dl>/ {exit}' <<<"$1")"
+    [ -n "$cast" ] || { printf 'nobody is introduced\n'; return; }
+    while IFS= read -r name; do
+        [ -z "$name" ] || grep -qF -- "$name" <<<"$cast" || printf 'followed but never introduced: %s\n' "$name"
+    done <<<"$(grep -oE 'data-carry="[^"]*"' <<<"$(cards_of <<<"$1")" | sort -u)"
+    grep -F '<dt' <<<"$cast" | grep -vE '</dt><dd>[^<]+</dd>'
+}
+clean "every followed value is introduced before the cards" "$(cast_defects "$hops_markup")"
+flags "a followed value that is never introduced" "$(cast_defects "$(sed '/<dt data-carry="refund"/d' <<<"$hops_markup")")"
+flags "a name with no meaning" "$(cast_defects "${hops_markup//<dd>the status web gives it</<dd><}")"
 
 # carry_defects <cards>: a carried value that appears in only one card, so
 # pointing at it lights nothing else, or that the keyboard cannot reach.
@@ -1233,10 +1273,15 @@ const sw = box.querySelector('.bh-switch');
 const shown = () => box.querySelectorAll('.bh-state').filter(s => !s.hidden).map(s => s.attrs['data-state-of']).join();
 const vals = fig.querySelectorAll('[data-carry]');
 const lit = () => vals.filter(v => classes(v).includes('is-lit'));
+const stops = fig.querySelectorAll('.vr-hops-go');
+const here = () => stops.map((a, i) => a.attrs['aria-current'] === 'step' ? i + 1 : 0).filter(Boolean).join();
 const split = +sw.attrs['data-drives'].split(':')[1];
 say(at(1) && lit().length === 0, 'loading lights the first card and no value');
 say(scrolled.length === 0, 'loading scrolls nothing');
 say(shown() === 'after', 'loading shows the after state');
+say(stops[N - 2].onclick() === false && at(N - 1) && here() === String(N - 1) && scrolled.pop() === cards[N - 2], 'choosing a stop lights its card and marks the stop');
+press('next');
+say(here() === String(N), 'Next moves the mark along the route');
 sw.onclick();
 say(shown() === 'before' && at(split), 'switching to before moves the list to the card where the behavior splits');
 say(sw.textContent === 'Showing: before' && sw.getAttribute('aria-checked') === 'false', 'switching to before labels the switch before and unchecks it');
@@ -1279,6 +1324,7 @@ JS
     if hop_run_fails "${hop_script//"i >= k"/"i < k"}"; then ok "self-test, caught: the wrong cards dimmed"; else bad "self-test, missed: the wrong cards dimmed"; fi
     if hop_run_fails "${hop_script//"c.classList.toggle('is-dim', i >= k);"/"c.hidden = i >= k;"}"; then ok "self-test, caught: cards hidden instead of dimmed"; else bad "self-test, missed: cards hidden instead of dimmed"; fi
     if hop_run_fails "${hop_script//"if (drive && trace && trace.goTo) trace.goTo(+to[1]);"/}"; then ok "self-test, caught: the switch leaves the list where it was"; else bad "self-test, missed: the switch leaves the list where it was"; fi
+    if hop_run_fails "${hop_script//"a.onclick = function () { step(i + 1); return false; };"/}"; then ok "self-test, caught: a stop that does nothing"; else bad "self-test, missed: a stop that does nothing"; fi
     if hop_run_fails "${hop_script//"v.dataset.carry === name"/"name !== null"}"; then ok "self-test, caught: pointing at one value lights them all"; else bad "self-test, missed: pointing at one value lights them all"; fi
     if hop_run_fails "${hop_script//"v.onmouseenter = v.onfocus ="/"v.onmouseenter ="}"; then ok "self-test, caught: a value the keyboard does not light"; else bad "self-test, missed: a value the keyboard does not light"; fi
     if hop_run_fails "${hop_script//"      show(1);"/"      step(1);"}"; then ok "self-test, caught: loading scrolls the page"; else bad "self-test, missed: loading scrolls the page"; fi

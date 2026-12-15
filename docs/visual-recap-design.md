@@ -2392,10 +2392,12 @@ that changes what happens to one item, with `Today` and `As specified` in place 
 `After`.
 
 **Where it starts and ends.** Start where a person or a caller acts, and end where someone sees
-the result, even when the diff covers only the middle. A hop outside the diff is a card tagged `no
-change`. It cites its own line when its repository is in scope; otherwise it cites the contract or
-test that states what crosses there. A check that neither changes the item nor decides anything
-about it is not a card: fold it into the sentence of the hop it guards.
+the result, even when the diff covers only the middle. A hop outside the diff is a card tagged
+`code unchanged`. It cites its own line when there is a checkout of its repository to read,
+written `<repo>:<path>:<line>`; otherwise it cites the contract or test that states what crosses
+there. A check that neither changes the item nor decides anything about it is not a card: fold it
+into the sentence of the hop it guards. Aim for four to seven cards. Past seven, two neighbors are
+usually one move: a lookup and the check on its result, or the same read made for two people.
 
 **What each card carries**, in this order:
 
@@ -2408,95 +2410,152 @@ about it is not a card: fold it into the sentence of the hop it guards.
 2. **One bold sentence: who does what to the item.** `billing checks the status against its
    list.`, never a heading such as `Validation`. Up to two plain sentences may follow, for why the
    hop exists or what it guards. Method names and arguments belong in the payload or the source
-   line.
+   line. Say what happens on this path. What the code used to do belongs in a `Before` branch or
+   nowhere: `it no longer asks` sends the reader looking for a version they never saw.
 3. **The payload: the item's data in the form it has there.** A request (verb, path, body), a
    table row (a comment naming the table, then `column: value`), the one rule it is checked
-   against, a response, or the message a person reads. Show only the fields this hop reads or
-   changes, write `…` for the rest, and shorten a long id to the few characters that tell it
-   apart. It is data, not a code excerpt: the callouts carry code. Every card has one. A hop with
-   no data to show is usually two hops written as one, or no hop at all.
+   against, a response, or the message a person reads. A call or a lookup shows the question and
+   its answer in one panel: the request or query, then `→` and what came back. Show only the
+   fields this hop reads or changes, write `…` for the rest, and shorten a long id to the few
+   characters that tell it apart. It is data, not a code excerpt: the callouts carry code. Every
+   card has one. A hop with no data to show is usually two hops written as one, or no hop at all.
+   A field whose name does not say what it holds gets its meaning beside it in every card that
+   shows it, `ref2 (the buyer)`, since nobody remembers it from two cards ago; a code a person
+   would not know gets the same. A value worked out from another shows how (`week 5, from
+   2026-W05`), and an answer that depends on one part of a rule puts that part in `<b>`, so the
+   reader never has to solve it.
 4. **Both behaviors, at the hop where they split.** That card holds a `Before` branch and an
-   `After` branch, both visible, and each payload sits in the branch it belongs to. The `Before`
-   branch says once how far the old behavior gets (`steps 3 to 6 never run`). From there the list
-   follows the new path, and a later card has a `Before` branch only when the old behavior reaches
-   that hop too and does something else there, which is usually the last card, where someone sees
-   the result. This is why there is one list and not two: the reader sees the split where it
-   happens.
-5. **What the change did here**, as a tag: `new: …`, `changed: …`, `no change`, or `not built yet:
-   …` for a hop another change still has to add. Name the thing (`changed: the accepted
-   spelling`). A card can wear two. A hop that is not built yet is asserted, and cites the line it
-   will replace or the plan that names it.
-6. **The source line**: the hop's `file:line` first, as the mapping above says, then the fixture
-   its values come from. Two sources read; a third belongs in `data-src` only.
+   `After` branch, both visible, each with its own payload, and the part that differs is marked:
+   `<del>` in the old one, `<ins>` in the new one, and nothing else in color. The `Before` branch
+   says once how far the old behavior gets (`steps 3 to 6 never run`). From there the list follows
+   the new path, and a later card has a `Before` branch only when the old behavior reaches that
+   hop too and does something else there, which is usually the last card, where someone sees the
+   result. When the whole behavior is new there is no before, and a `Before` that says nothing
+   existed is noise. Split the new behavior's own two cases instead, the one that works and the
+   one that fails (`data-when="ok"` and `data-when="fail"`), and label each with what happened
+   (`Answered`, `The read failed`). That pair wears no `<del>` or `<ins>`, because neither case
+   replaces the other.
+5. **What the change did to the code here**, as a tag: `new: …`, `changed: …`, `code unchanged`,
+   or `not built yet: …` for a hop another change still has to add. Name the thing (`changed: the
+   accepted spelling`). It is about the code, not the outcome: a card can show a new result from
+   unchanged code. A card can wear two. A hop that is not built yet is asserted, and cites the
+   line it will replace or the plan that names it.
+6. **The source**, folded behind the word `source` beside the tag: the hop's `file:line` first, as
+   the mapping above says, then the fixture its values come from. It is there to check the card,
+   not to read it, and every cold reader of an open version called it noise. What the reader must
+   see without a click is how far to trust the card, and that is already on its face: an example
+   value is underlined, and a hop that does not exist says `not built yet`. The word `asserted`
+   stays in the markup, since it is this skill's term and not the reader's.
 
-**A value that travels is marked once and lights everywhere.** Services rename the same value
-(`id`, then `refund_id`), and that is where a reader loses the item. Give each value that appears
-in two or more cards `data-carry="<name>"`, one name per value, whatever the field around it is
-called. Pointing at it, or tabbing to it, outlines every place it appears. Use one name only where
-the code passes the value on; two values that merely look equal get two names.
+**A value that travels is marked everywhere it appears.** Services rename the same value (`id`,
+then `refund_id`), and that is where a reader loses the item. Give each value that appears in two
+or more cards `data-carry="<name>"`, one name per value, whatever the field around it is called.
+It wears a faint background in every card, so the eye can run down the trail, and pointing at it
+or tabbing to it outlines every place that one value appears. Follow one to three values, the
+item's own identity first: with more, nothing stands out. Use one name only where the code passes
+the value on; two values that merely look equal get two names.
 
 Grounding is the mapping's, card by card: the card's `data-src` starts with its hop's `file:line`;
 a value comes from a fixture cited in the same `data-src`, or it carries `data-example`, its card
 has the `asserted` class, and the list says `example values`. Payload text goes through redaction
 and HTML escaping like the rest of the page.
 
-The borders take `--party-a` to `--party-e` in the order the parties first appear. These tokens
-carry no status, and a party keeps its color down the whole list. Past five parties, split the
-trace in two. The key above the list names each party beside its color, then the marks the cards
-use. Back, Next, and Show all move through the list, with a `Step n of N` label, and stay in view
-at the bottom of the window while the list is taller than it. The current card is lit and the
-cards after it are dimmed, never hidden. The markup is the last step: every card lit and the label
-reading `Step N of N`, so the list reads whole with no script. The id is `hops-<slug>`, and a §7
-behavior switch drives the list by that id.
+**Before the cards: the ending, who is who, the route.** A reader cannot weigh a step without
+knowing where it leads or whom it is about.
+
+*The ending.* Under the title, two endings in words a person outside the team would use: what
+happens to this item without the change, and what happens with it. `Before:` and `After:` for a
+fix, `Without it:` and `With it:` for something new, and `Once it is built:` when a hop is still
+missing. Both are required. A reader told only the new ending makes up the old one, and usually
+gets it wrong.
+
+*Who is who.* Three to six names with their meaning in a few words: the people, ids, and values
+the trace follows, then each domain word the bold sentences and the route depend on. Two values
+that could be mistaken for one another, such as two users, are always both here, and each says how
+it differs from the other and why both matter here. If the result turns on that relation (the
+buyer and the cardholder are two people, and the money goes back to the cardholder), say it in the
+ending line or the lede: it is the one fact the reader cannot work out. A followed value carries
+its `data-carry` here too, so pointing at its name shows its whole trail. A glossary on another
+screen does not replace this: the reader is on this one. Take the words the way the cards use
+them, and if a word needs more than a few words to explain, use a plainer word in the cards.
+
+*The route.* One stop per step in order, each in its party's color, with the party's name and what
+happens there in two to five words (`2 billing` `checks the spelling`). Read in a row, the stops
+are the whole story, so write them first and check that they are. The stop where the old behavior
+ends says so (`before: stops here`). A stop is a link to its card, so it works with no script;
+with it, choosing a stop makes that step the current one. The route is also the key to the colors,
+and the line under it says so, then explains the marks these cards use and no others: a followed
+value, an example value, what differs, and the deciding part of a rule.
+
+Stops and borders take `--party-a` to `--party-e` in the order the parties first appear. These
+tokens carry no status, and a party keeps its color down the whole list. Past five parties, split
+the trace in two. Back, Next, and Show all move through the list, with a `Step n of N` label, and
+stay in view at the bottom of the window while the list is taller than it. The current card is lit
+and the cards after it are dimmed, never hidden. The markup is the last step: every card lit and
+the label reading `Step N of N`, so the list reads whole with no script. The id is `hops-<slug>`,
+a card's is `hops-<slug>-<step>`, and a §7 behavior switch drives the list by its id. The script
+below also runs that switch; leave its second half out when the page has none.
 
 ```html
 <figure class="vr-hops" id="hops-refund" data-feedback-id="hops-refund" data-feedback-kind="hops">
   <figcaption class="vr-hops-title">One canceled refund, from the customer's click to what the customer sees</figcaption>
-  <div class="vr-hops-key">
-    <span class="vr-hops-party" style="--hop:var(--party-a)">web</span>
-    <span class="vr-hops-party" style="--hop:var(--party-b)">billing</span>
-    <span class="vr-hops-party" style="--hop:var(--party-c)">ledger</span>
-    <span><i class="vr-hops-now"></i>the current step</span>
-    <span><span data-example>r_1042</span> example value</span>
-    <span><span class="vr-hops-carry">value</span> point at it to find it in the other cards</span>
-  </div>
+  <p class="vr-hops-end"><b>Before:</b> billing refuses the request, and the customer sees an error. <b>After:</b> the refund is canceled, and the customer is told so.</p>
+  <dl class="vr-hops-cast">
+    <div><dt data-carry="refund" data-example tabindex="0">r_1042</dt><dd>the refund this customer canceled</dd></div>
+    <div><dt data-carry="status" tabindex="0">canceled</dt><dd>the status web gives it</dd></div>
+    <div><dt>ledger</dt><dd>billing's permanent record of every refund</dd></div>
+  </dl>
+  <ol class="vr-hops-route" aria-label="The route, one stop per step">
+    <li><a class="vr-hops-go" href="#hops-refund-1" style="--hop:var(--party-a)"><b>1 web</b> sends the refund</a></li>
+    <li><a class="vr-hops-go" href="#hops-refund-2" style="--hop:var(--party-b)"><b>2 billing</b> checks the spelling<span class="vr-hops-stop">before: stops here</span></a></li>
+    <li><a class="vr-hops-go" href="#hops-refund-3" style="--hop:var(--party-c)"><b>3 ledger</b> records it</a></li>
+    <li><a class="vr-hops-go" href="#hops-refund-4" style="--hop:var(--party-a)"><b>4 web</b> tells the customer</a></li>
+  </ol>
+  <p class="vr-hops-key">
+    <span>color: the system the refund is in</span>
+    <span><span class="vr-hops-carry">value</span> the same value in every card</span>
+    <span><span data-example>r_1042</span> an example, not from the change</span>
+    <span><del>was</del> <ins>is</ins> what differs</span>
+  </p>
   <ol class="vr-hops-list">
-    <li class="vr-hop asserted" data-step="1" data-party="web" style="--hop:var(--party-a)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18">
+    <li class="vr-hop asserted" id="hops-refund-1" data-step="1" data-party="web" style="--hop:var(--party-a)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18">
       <span class="vr-hop-n">1 · web &rarr; billing</span>
       <p class="vr-hop-say"><b>The customer cancels a refund, and web sends it to billing.</b> web spells the status the American way, with one L.</p>
       <div class="vr-hop-pay"><span class="vr-verb" data-verb="POST">POST</span> /refunds  { <span class="pk">"id"</span>: <span class="ps" data-carry="refund" data-example tabindex="0">"r_1042"</span>, <span class="pk">"status"</span>: <span class="ps" data-carry="status" tabindex="0">"canceled"</span> }</div>
-      <span class="vr-hop-tag">no change</span>
-      <span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18 · asserted (example id)</span>
+      <span class="vr-hop-tag">code unchanged</span>
+      <details class="vr-hop-src"><summary>source</summary>web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</details>
     </li>
-    <li class="vr-hop" data-step="2" data-party="billing" style="--hop:var(--party-b)" data-src="billing:app/Http/Requests/RefundRequest.php:22; web:tests/refunds/client.test.ts:18">
+    <li class="vr-hop" id="hops-refund-2" data-step="2" data-party="billing" style="--hop:var(--party-b)" data-src="billing:app/Http/Requests/RefundRequest.php:22; web:tests/refunds/client.test.ts:18">
       <span class="vr-hop-n">2 · billing</span>
       <p class="vr-hop-say"><b>billing checks the status against its list of allowed spellings.</b> Nothing else in billing runs until this check passes.</p>
-      <div class="vr-hop-when" data-when="before"><b>Before.</b> The list has only the British spelling, so billing answers 422 and step 3 never runs.
-        <div class="vr-hop-pay"><span class="pk">allowed</span>:  pending, cancelled
-<span class="pk">received</span>: <span class="ps" data-carry="status" tabindex="0">canceled</span></div></div>
+      <div class="vr-hop-when" data-when="before"><b>Before.</b> The list has only the British spelling, so billing refuses the request and step 3 never runs.
+        <div class="vr-hop-pay"><span class="pk">allowed</span>:  pending, <del>cancelled</del>
+<span class="pk">received</span>: <span class="ps" data-carry="status" tabindex="0">canceled</span>
+<span class="pc">&rarr;</span> <del>422, refused</del></div></div>
       <div class="vr-hop-when" data-when="after"><b>After.</b> The list has web's spelling, so the request passes.
-        <div class="vr-hop-pay"><span class="pk">allowed</span>:  pending, canceled
-<span class="pk">received</span>: <span class="ps" data-carry="status" tabindex="0">canceled</span></div></div>
+        <div class="vr-hop-pay"><span class="pk">allowed</span>:  pending, <ins>canceled</ins>
+<span class="pk">received</span>: <span class="ps" data-carry="status" tabindex="0">canceled</span>
+<span class="pc">&rarr;</span> <ins>accepted</ins></div></div>
       <span class="vr-hop-tag is-changed">changed: the accepted spelling</span>
-      <span class="vr-hop-src">billing:app/Http/Requests/RefundRequest.php:22 · web:tests/refunds/client.test.ts:18</span>
+      <details class="vr-hop-src"><summary>source</summary>billing:app/Http/Requests/RefundRequest.php:22 · web:tests/refunds/client.test.ts:18</details>
     </li>
-    <li class="vr-hop asserted" data-step="3" data-party="ledger" style="--hop:var(--party-c)" data-src="billing:app/Http/Controllers/RefundController.php:37; web:tests/refunds/client.test.ts:18">
+    <li class="vr-hop asserted" id="hops-refund-3" data-step="3" data-party="ledger" style="--hop:var(--party-c)" data-src="billing:app/Http/Controllers/RefundController.php:37; web:tests/refunds/client.test.ts:18">
       <span class="vr-hop-n">3 · billing &rarr; ledger</span>
       <p class="vr-hop-say"><b>billing writes the refund to its ledger.</b> The ledger calls the same id <code>refund_id</code>.</p>
       <div class="vr-hop-pay"><span class="pc">-- the ledger's refunds table, one new row</span>
 <span class="pk">refund_id</span>: <span class="ps" data-carry="refund" data-example tabindex="0">r_1042</span>   <span class="pk">status</span>: <span class="ps" data-carry="status" tabindex="0">canceled</span></div>
-      <span class="vr-hop-tag">no change</span>
-      <span class="vr-hop-src">billing:app/Http/Controllers/RefundController.php:37 · web:tests/refunds/client.test.ts:18 · asserted (example id)</span>
+      <span class="vr-hop-tag">code unchanged</span>
+      <details class="vr-hop-src"><summary>source</summary>billing:app/Http/Controllers/RefundController.php:37 · web:tests/refunds/client.test.ts:18</details>
     </li>
-    <li class="vr-hop asserted" data-step="4" data-party="web" style="--hop:var(--party-a)" data-src="web:src/refunds/RefundRow.tsx:12">
+    <li class="vr-hop asserted" id="hops-refund-4" data-step="4" data-party="web" style="--hop:var(--party-a)" data-src="web:src/refunds/RefundRow.tsx:12">
       <span class="vr-hop-n">4 · web</span>
       <p class="vr-hop-say"><b>web shows the customer what happened to the refund.</b></p>
       <div class="vr-hop-when" data-when="before"><b>Before.</b> An error, and the refund looks as if it was never canceled.
-        <div class="vr-hop-pay">Refund <span class="ps" data-carry="refund" data-example tabindex="0">r_1042</span>  Something went wrong. Try again.</div></div>
+        <div class="vr-hop-pay">Refund <span class="ps" data-carry="refund" data-example tabindex="0">r_1042</span>  <del>Something went wrong. Try again.</del></div></div>
       <div class="vr-hop-when" data-when="after"><b>After.</b> The cancellation, on the refund's own row.
-        <div class="vr-hop-pay">Refund <span class="ps" data-carry="refund" data-example tabindex="0">r_1042</span>  Canceled</div></div>
-      <span class="vr-hop-tag">no change</span>
-      <span class="vr-hop-src">web:src/refunds/RefundRow.tsx:12 · asserted (example id)</span>
+        <div class="vr-hop-pay">Refund <span class="ps" data-carry="refund" data-example tabindex="0">r_1042</span>  <ins>Canceled</ins></div></div>
+      <span class="vr-hop-tag">code unchanged</span>
+      <details class="vr-hop-src"><summary>source</summary>web:src/refunds/RefundRow.tsx:12</details>
     </li>
   </ol>
   <p class="vr-hops-ex">example values: the refund id, marked with a dashed underline</p>
@@ -2504,12 +2563,17 @@ behavior switch drives the list by that id.
 </figure>
 <style>
   .vr-hops{margin:0;font-family:var(--sans);color:var(--fg)} .vr-hops-title{font-size:17px;font-weight:650;margin-bottom:var(--s3)}
-  .vr-hops-key{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s5);margin-bottom:var(--s4);font-size:13px;color:var(--fg-muted)}
-  .vr-hops-party::before{content:"";display:inline-block;width:4px;height:14px;margin-right:var(--s2);border-radius:2px;background:var(--hop);vertical-align:-2px}
-  .vr-hops-now{display:inline-block;width:22px;height:12px;margin-right:var(--s2);border:2px solid var(--accent);border-radius:var(--r1);vertical-align:-2px}
+  .vr-hops-key{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s5);margin:0 0 var(--s4);font-size:13px;color:var(--fg-muted)}
+  .vr-hops-end{max-width:var(--measure);margin:0 0 var(--s4);font-size:15px;line-height:1.55;color:var(--fg-muted)} .vr-hops-end b{color:var(--fg)}
+  .vr-hops-cast{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s5);margin:0 0 var(--s4);font-size:14px;line-height:1.5} .vr-hops-cast div{display:flex;gap:var(--s2);align-items:baseline} .vr-hops-cast dt{font:600 13px var(--mono);color:var(--fg)} .vr-hops-cast dd{margin:0;color:var(--fg-muted)}
+  .vr-hops-route{list-style:none;display:flex;flex-wrap:wrap;gap:var(--s3) 0;margin:0 0 var(--s3);padding:0}
+  .vr-hops-route li{display:flex;align-items:center} .vr-hops-route li+li::before{content:"";width:var(--s4);height:2px;background:var(--border-strong)}
+  .vr-hops-go{display:block;padding:6px 12px;border:1px solid var(--border);border-top:4px solid var(--hop);border-radius:var(--r1);background:var(--bg-elev);color:var(--fg-muted);font-size:13px;line-height:1.4;text-decoration:none} .vr-hops-go b{display:block;font:700 12px/1.5 var(--mono);color:var(--fg)}
+  .vr-hops-go[aria-current="step"]{box-shadow:0 0 0 2px var(--accent)}
+  .vr-hops-stop{display:block;color:var(--del);font-weight:600}
   .vr-hops-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--s3)}
   .vr-hop{padding:var(--s4) var(--s5);border:1px solid var(--border);border-left:5px solid var(--hop);border-radius:var(--r2);background:var(--bg-elev);font-size:15px;line-height:1.55}
-  .vr-hop.is-dim{opacity:.4} .vr-hop.is-now{box-shadow:0 0 0 2px var(--accent)}
+  .vr-hop.is-dim{opacity:.5} .vr-hop.is-now{box-shadow:0 0 0 2px var(--accent)}
   .vr-hop-n{display:block;font:700 12px/1.4 var(--mono);color:var(--fg-muted)}
   .vr-hop-say{max-width:var(--measure);margin:var(--s1) 0 0;color:var(--fg-muted)} .vr-hop-say b{color:var(--fg)}
   .vr-hop code{font-family:var(--mono);font-size:.92em;color:var(--fg)}
@@ -2518,13 +2582,14 @@ behavior switch drives the list by that id.
   .vr-verb{--verb:var(--fg-muted);display:inline-block;margin-right:var(--s1);padding:0 var(--s2);border-radius:var(--r1);background:color-mix(in srgb,var(--verb) 78%,var(--fg));color:var(--bg);font-weight:700;font-size:11px}
   .vr-verb[data-verb="GET"]{--verb:var(--flag-new)} .vr-verb[data-verb="POST"]{--verb:var(--add)} .vr-verb[data-verb="PUT"]{--verb:var(--risk)} .vr-verb[data-verb="PATCH"]{--verb:var(--flag-fw)} .vr-verb[data-verb="DELETE"]{--verb:var(--del)}
   .vr-hop-when{margin-top:var(--s3);padding-left:var(--s3);border-left:2px solid var(--border-strong);color:var(--fg-muted)} .vr-hop-when b{color:var(--fg)}
-  .vr-hop-when[data-when="before"]{border-left-color:var(--del)} .vr-hop-when[data-when="after"]{border-left-color:var(--add)}
+  .vr-hop-when[data-when="before"],.vr-hop-when[data-when="fail"]{border-left-color:var(--del)} .vr-hop-when[data-when="after"],.vr-hop-when[data-when="ok"]{border-left-color:var(--add)}
   .vr-hop-tag{display:inline-block;margin:var(--s3) var(--s2) 0 0;padding:1px 10px;border:1px solid var(--border-strong);border-radius:999px;font-size:12px;font-weight:600;color:var(--fg-muted)}
   .vr-hop-tag.is-new{border-color:var(--add);color:var(--add)} .vr-hop-tag.is-changed{border-color:var(--risk);color:var(--risk)} .vr-hop-tag.is-todo{border-style:dashed}
-  .vr-hop-src{display:block;margin-top:var(--s2);font:12px/1.5 var(--mono);color:var(--fg-muted);overflow-wrap:anywhere}
+  .vr-hop-src{display:inline-block;max-width:100%;vertical-align:top;margin-top:var(--s3);font:12px/1.7 var(--mono);color:var(--fg-muted);overflow-wrap:anywhere} .vr-hop-src summary{cursor:pointer;width:fit-content;text-decoration:underline dotted;text-underline-offset:3px}
   .vr-hops [data-example]{border-bottom:1px dashed currentColor}
-  .vr-hop [data-carry],.vr-hops-carry{border-radius:3px;cursor:default} .vr-hops-carry{margin-right:var(--s2)} .vr-hop [data-carry]:focus-visible,.vr-hop .is-lit,.vr-hops-carry{outline:2px solid var(--accent);outline-offset:2px;background:var(--accent-dim)}
-  .vr-hops-ex{font-size:13px;color:var(--fg-muted)} .vr-hops-ctl{position:sticky;bottom:0;display:flex;gap:var(--s2);align-items:center;margin-top:var(--s3);padding:var(--s3) 0;background:var(--bg)}
+  .vr-hops [data-carry],.vr-hops-carry{padding:1px 4px;border-radius:4px;background:var(--accent-dim);cursor:default} .vr-hops [data-carry]:focus-visible,.vr-hops .is-lit{outline:2px solid var(--accent);outline-offset:1px}
+  .vr-hops del,.vr-hops ins{padding:1px 4px;border-radius:4px;text-decoration:none;font-weight:700} .vr-hops del{background:var(--del-bg);color:var(--del);box-shadow:inset 0 -2px var(--del)} .vr-hops ins{background:var(--add-bg);color:var(--add);box-shadow:inset 0 -2px var(--add)}
+  .vr-hops-ex{font-size:13px;color:var(--fg-muted)} .vr-hops-ctl{position:sticky;bottom:0;z-index:1;display:flex;gap:var(--s2);align-items:center;margin:var(--s3) -4px 0;padding:var(--s3) 4px;background:var(--bg)}
   .vr-hops-ctl button,.bh-switch{padding:6px 14px;border:1px solid var(--border-strong);border-radius:var(--r1);background:var(--bg-elev);color:var(--fg);font:600 13px var(--sans);cursor:pointer}
   .vr-hops-at{margin-left:var(--s2);font-size:14px;color:var(--fg-muted)}
   @media print{.vr-hop.is-dim{opacity:1} .vr-hops-ctl{display:none}}
@@ -2534,10 +2599,11 @@ behavior switch drives the list by that id.
   (function () {
     document.querySelectorAll('.vr-hops').forEach(function (fig) {
       var cards = fig.querySelectorAll('.vr-hop'), at = fig.querySelector('.vr-hops-at'), n = cards.length;
-      var vals = fig.querySelectorAll('[data-carry]');
+      var vals = fig.querySelectorAll('[data-carry]'), stops = fig.querySelectorAll('.vr-hops-go');
       function show(k) {
         fig.dataset.step = k;
         cards.forEach(function (c, i) { c.classList.toggle('is-dim', i >= k); c.classList.toggle('is-now', i === k - 1); });
+        stops.forEach(function (a, i) { a.setAttribute('aria-current', i === k - 1 ? 'step' : 'false'); });
         at.textContent = 'Step ' + Math.min(k, n) + ' of ' + n;
       }
       function light(name) {
@@ -2549,6 +2615,7 @@ behavior switch drives the list by that id.
       fig.querySelector('[data-hops="back"]').onclick = function () { step(Math.max(1, +fig.dataset.step - 1)); };
       fig.querySelector('[data-hops="next"]').onclick = function () { step(Math.min(n, +fig.dataset.step + 1)); };
       fig.querySelector('[data-hops="all"]').onclick = function () { show(n); };
+      stops.forEach(function (a, i) { a.onclick = function () { step(i + 1); return false; }; });
       vals.forEach(function (v) {
         v.onmouseenter = v.onfocus = function () { light(v.dataset.carry); };
         v.onmouseleave = v.onblur = function () { light(null); };
