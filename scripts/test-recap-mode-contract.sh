@@ -293,12 +293,28 @@ d1="$(printf '%s' "$part2" | extract /dev/stdin '^## §D1\. ' '^## §D2\.')"
 # The rule is read from its own bolded lines, not from the whole section: the
 # learner clause also appears in the prose around it, so a whole-file match
 # would pass on a one-line rule that had dropped it (#851).
-d1_rule="$(awk '/^[*][*]Is there one story/ {on = 1} on {print} on && /[*][*]$/ {exit}' <<<"$d1")"
+# rule_span <start-regex>: the bolded rule from its first line to the line that
+# closes it with `**`, or to the end of its paragraph when the closing `**` is
+# mid-line. Without the blank-line stop a moved closer reads on into the prose
+# below, where the learner clause appears again, and the clause check passes
+# with the clause gone from the rule.
+rule_span() { awk -v start="$1" '$0 ~ start {on = 1} on && /^$/ {exit} on {print} on && /[*][*]$/ {exit}'; }
+d1_rule="$(rule_span '^[*][*]Is there one story' <<<"$d1")"
 [ -n "$d1_rule" ] || fatal "§D1 has no bolded rule starting '**Is there one story'."
 # The intro near the top of the doc restates the rule in a bolded span that
 # wraps across two lines, so it is read the same way from the file's head.
-intro_rule="$(awk '/[*][*]is there one story/ {on = 1} on {print} on && /[*][*]$/ {exit}' "$design")"
+intro_rule="$(rule_span '[*][*]is there one story' <"$design")"
 [ -n "$intro_rule" ] || fatal "the design doc's intro has no bolded rule starting '**is there one story'."
+# Self-test of the extraction: a rule whose closing `**` is mid-line, with the
+# learner clause deleted and the clause repeated in the prose below, must not
+# read as containing it.
+planted="$(printf '%s\n' '**Is there one story the screens advance? -> deck.' 'Is the reviewer auditing parallel hunks? -> scroll.** trailing' '' 'a reader still learning the domain')"
+planted_rule="$(rule_span '^[*][*]Is there one story' <<<"$planted")"
+if has "$planted_rule" 'auditing parallel hunks' && ! has "$planted_rule" 'still learning the domain'; then
+    ok "the rule extraction stops at its paragraph when the closing ** is mid-line"
+else
+    bad "the rule extraction read past its paragraph into the prose below"
+fi
 skill_rule="$(grep -F '> **Is there one story' <<<"$skill_txt" || true)"
 [ -n "$skill_rule" ] || fatal "the skill's Step 1 has no '> **Is there one story' rule line."
 claude_rule="$(grep -F '`/visual-recap` is an optional side-route' "$claude_md" || true)"
