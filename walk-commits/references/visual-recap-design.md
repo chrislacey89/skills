@@ -2460,14 +2460,24 @@ a value comes from a fixture cited in the same `data-src`, or it carries `data-e
 has the `asserted` class, and the list says `example values`. Payload text goes through redaction
 and HTML escaping like the rest of the page.
 
-**Before the cards: the ending, who is who, the route.** A reader cannot weigh a step without
-knowing where it leads or whom it is about.
+**Before the cards: the ending, the route, who is who**, in that order. A reader cannot weigh a
+step without knowing where it leads or whom it is about. All of it should fit on the first screen
+with the top of the first card, so a lede above the list is two or three sentences at most, and
+only what these three do not already say.
 
 *The ending.* Under the title, two endings in words a person outside the team would use: what
 happens to this item without the change, and what happens with it. `Before:` and `After:` for a
 fix, `Without it:` and `With it:` for something new, and `Once it is built:` when a hop is still
 missing. Both are required. A reader told only the new ending makes up the old one, and usually
 gets it wrong.
+
+*The route.* One stop per step in order, each in its party's color, with the party's name and what
+happens there in two to five words (`2 billing` `checks the spelling`). Read in a row, the stops
+are the whole story, so write them first and check that they are. The stop where the old behavior
+ends says so (`before: stops here`). A stop is a link to its card, so it works with no script;
+with it, choosing a stop makes that step the current one. The route is also the key to the colors,
+and the line under it says so, then explains the marks these cards use and no others: a followed
+value, an example value, what differs, and the deciding part of a rule.
 
 *Who is who.* Three to six names with their meaning in a few words: the people, ids, and values
 the trace follows, then each domain word the bold sentences and the route depend on. Two values
@@ -2478,14 +2488,6 @@ ending line or the lede: it is the one fact the reader cannot work out. A follow
 its `data-carry` here too, so pointing at its name shows its whole trail. A glossary on another
 screen does not replace this: the reader is on this one. Take the words the way the cards use
 them, and if a word needs more than a few words to explain, use a plainer word in the cards.
-
-*The route.* One stop per step in order, each in its party's color, with the party's name and what
-happens there in two to five words (`2 billing` `checks the spelling`). Read in a row, the stops
-are the whole story, so write them first and check that they are. The stop where the old behavior
-ends says so (`before: stops here`). A stop is a link to its card, so it works with no script;
-with it, choosing a stop makes that step the current one. The route is also the key to the colors,
-and the line under it says so, then explains the marks these cards use and no others: a followed
-value, an example value, what differs, and the deciding part of a rule.
 
 Stops and borders take `--party-a` to `--party-e` in the order the parties first appear. These
 tokens carry no status, and a party keeps its color down the whole list. Past five parties, split
@@ -2499,18 +2501,18 @@ below also runs that switch; leave its second half out when the page has none.
 ```html
 <figure class="vr-hops" id="hops-refund" data-feedback-id="hops-refund" data-feedback-kind="hops">
   <figcaption class="vr-hops-title">One canceled refund, from the customer's click to what the customer sees</figcaption>
-  <p class="vr-hops-end"><b>Before:</b> billing refuses the request, and the customer sees an error. <b>After:</b> the refund is canceled, and the customer is told so.</p>
-  <dl class="vr-hops-cast">
-    <div><dt data-carry="refund" data-example tabindex="0">r_1042</dt><dd>the refund this customer canceled</dd></div>
-    <div><dt data-carry="status" tabindex="0">canceled</dt><dd>the status web gives it</dd></div>
-    <div><dt>ledger</dt><dd>billing's permanent record of every refund</dd></div>
-  </dl>
+  <p class="vr-hops-end"><span><b>Before:</b> billing refuses the request, and the customer sees an error.</span><span><b>After:</b> the refund is canceled, and the customer is told so.</span></p>
   <ol class="vr-hops-route" aria-label="The route, one stop per step">
     <li><a class="vr-hops-go" href="#hops-refund-1" style="--hop:var(--party-a)"><b>1 web</b> sends the refund</a></li>
     <li><a class="vr-hops-go" href="#hops-refund-2" style="--hop:var(--party-b)"><b>2 billing</b> checks the spelling<span class="vr-hops-stop">before: stops here</span></a></li>
     <li><a class="vr-hops-go" href="#hops-refund-3" style="--hop:var(--party-c)"><b>3 ledger</b> records it</a></li>
     <li><a class="vr-hops-go" href="#hops-refund-4" style="--hop:var(--party-a)"><b>4 web</b> tells the customer</a></li>
   </ol>
+  <dl class="vr-hops-cast">
+    <div><dt data-carry="refund" data-example tabindex="0">r_1042</dt><dd>the refund this customer canceled</dd></div>
+    <div><dt data-carry="status" tabindex="0">canceled</dt><dd>the status web gives it</dd></div>
+    <div><dt>ledger</dt><dd>billing's permanent record of every refund</dd></div>
+  </dl>
   <p class="vr-hops-key">
     <span>color: the system the refund is in</span>
     <span><span class="vr-hops-carry">value</span> the same value in every card</span>
@@ -2564,8 +2566,8 @@ below also runs that switch; leave its second half out when the page has none.
 <style>
   .vr-hops{margin:0;font-family:var(--sans);color:var(--fg)} .vr-hops-title{font-size:17px;font-weight:650;margin-bottom:var(--s3)}
   .vr-hops-key{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s5);margin:0 0 var(--s4);font-size:13px;color:var(--fg-muted)}
-  .vr-hops-end{max-width:var(--measure);margin:0 0 var(--s4);font-size:15px;line-height:1.55;color:var(--fg-muted)} .vr-hops-end b{color:var(--fg)}
-  .vr-hops-cast{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s5);margin:0 0 var(--s4);font-size:14px;line-height:1.5} .vr-hops-cast div{display:flex;gap:var(--s2);align-items:baseline} .vr-hops-cast dt{font:600 13px var(--mono);color:var(--fg)} .vr-hops-cast dd{margin:0;color:var(--fg-muted)}
+  .vr-hops-end{display:grid;gap:var(--s2);max-width:var(--measure);margin:0 0 var(--s5);font-size:15px;line-height:1.55;color:var(--fg-muted)} .vr-hops-end span{padding-left:var(--s3);border-left:3px solid var(--del)} .vr-hops-end span+span{border-left-color:var(--add)} .vr-hops-end b{color:var(--fg)}
+  .vr-hops-cast{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--s2) var(--s4);margin:0 0 var(--s4);font-size:14px;line-height:1.5} .vr-hops-cast div{display:contents} .vr-hops-cast dt{justify-self:start;align-self:start;white-space:nowrap;font:600 13px/1.6 var(--mono);color:var(--fg)} .vr-hops-cast dd{margin:0;max-width:var(--measure);color:var(--fg-muted)}
   .vr-hops-route{list-style:none;display:flex;flex-wrap:wrap;gap:var(--s3) 0;margin:0 0 var(--s3);padding:0}
   .vr-hops-route li{display:flex;align-items:center} .vr-hops-route li+li::before{content:"";width:var(--s4);height:2px;background:var(--border-strong)}
   .vr-hops-go{display:block;padding:6px 12px;border:1px solid var(--border);border-top:4px solid var(--hop);border-radius:var(--r1);background:var(--bg-elev);color:var(--fg-muted);font-size:13px;line-height:1.4;text-decoration:none} .vr-hops-go b{display:block;font:700 12px/1.5 var(--mono);color:var(--fg)}

@@ -1104,7 +1104,7 @@ flags "a stop that links to another card" "$(route_defects "${hops_markup//href=
 flags "a stop in another party's color" "$(route_defects "$(sed '/href="#hops-refund-3"/s/--party-c/--party-a/' <<<"$hops_markup")")"
 if [ "$(grep -n 'class="vr-hops-end"' <<<"$hops_markup" | cut -d: -f1)" -lt "$(grep -n 'class="vr-hops-route"' <<<"$hops_markup" | cut -d: -f1)" ]; then ok "the ending is stated before the route"; else bad "the ending is not stated before the route"; fi
 # The ending names both outcomes, not only the new one.
-check "the ending says what happens both ways" 2 "$(grep -F 'class="vr-hops-end"' <<<"$hops_markup" | grep -oE '<b>[A-Z][^<]*:</b> [^<]+' | grep -c .)"
+check "the ending says what happens both ways" 2 "$(grep -F 'class="vr-hops-end"' <<<"$hops_markup" | grep -oE '<span><b>[A-Z][^<]*:</b> [^<]+' | grep -c .)"
 if grep -qF 'class="vr-hops-stop"' <<<"$hops_markup"; then ok "the route says where the old behavior ends"; else bad "the route does not say where the old behavior ends"; fi
 
 # missing_controls <markup>: each of back, next and all with no button in the
