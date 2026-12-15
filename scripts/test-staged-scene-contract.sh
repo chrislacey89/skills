@@ -1074,8 +1074,15 @@ flags "a fence whose Show all buttons are gone, script still in it" "$(missing_c
 # border color across every list in the markup, or a color that is not a token
 # the §1 core defines.
 repo_color_defects() {
-    local pairs repo colors tok
-    pairs="$(grep -E '<li class="vr-hop[ "]' <<<"$1" | sed -nE 's/.*data-repo="([^"]*)" style="--hop:var[(](--[a-z-]+)[)]".*/\1 \2/p' | sort -u)"
+    local cards pairs repo colors tok card
+    cards="$(grep -E '<li class="vr-hop[ "]' <<<"$1")"
+    # A card the pattern cannot read would drop out of the pairs and leave the
+    # property passing; name every card it skips.
+    while IFS= read -r card; do
+        [ -n "$card" ] || continue
+        grep -qE 'data-repo="[^"]*" style="--hop:var[(]--[a-z-]+[)]"' <<<"$card" || printf 'card with no readable repository and color: %s\n' "$card"
+    done <<<"$cards"
+    pairs="$(sed -nE 's/.*data-repo="([^"]*)" style="--hop:var[(](--[a-z-]+)[)]".*/\1 \2/p' <<<"$cards" | sort -u)"
     while IFS= read -r repo; do
         [ -n "$repo" ] || continue
         colors="$(awk -v r="$repo" '$1 == r {print $2}' <<<"$pairs" | paste -sd' ' -)"
@@ -1088,6 +1095,8 @@ repo_color_defects() {
 }
 clean "each repository keeps one defined color across the hop lists" "$(repo_color_defects "$hops_markup")"
 flags "a repository recolored in one list" "$(repo_color_defects "$(sed '/id="hops-refund-before"/,/<\/figure>/s/--hop:var(--flag-moved)/--hop:var(--flag-new)/' <<<"$hops_markup")")"
+flags "a card with a raw color instead of a token" "$(repo_color_defects "$(sed -E '/<li class="vr-hop[ "]/s/style="--hop:var[(][^)]*[)]"/style="--hop:hsl(10 80% 50%)"/' <<<"$hops_markup")")"
+flags "a card whose style comes before its repository" "$(repo_color_defects "$(sed -E '/<li class="vr-hop[ "]/s/(data-repo="[^"]*") (style="[^"]*")/\2 \1/' <<<"$hops_markup")")"
 flags "a card colored with a token the core does not define" "$(repo_color_defects "${hops_markup//--flag-moved/--flag-risk}")"
 
 hop_script="$(scene_script <<<"$hops")"
