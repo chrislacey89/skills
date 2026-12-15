@@ -846,8 +846,7 @@ over time, drawn as small timelines for one or two real cases, on a page that al
 item's path through the change as a before and an after hop list (§18, *The hop-list form*).
 The switch is allowed only when flipping it also moves that state's hop list to the step where
 the behavior differs, so the reader sees the timeline change and the hop that changes it
-together. A *follow one item* trace drawn as a picture scene has no step the switch can drive,
-so it takes no switch: its before and after stay two co-visible views. A switch that drives a
+together. A switch that drives a
 timeline alone is the toggle this section forbids.
 
 - **It names the step it drives.** `data-drives="<before trace id>:<step> <after trace id>:<step>"`,
