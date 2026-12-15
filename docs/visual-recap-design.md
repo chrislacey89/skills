@@ -839,6 +839,35 @@ itself, which is why there is no toggle here (Tufte: *"The viewer cannot compare
 cannot see at the same time. Memory is not vision."*). If even stacked frames are
 unreadable, the unit is too big — narrow the excerpt to the lines that actually differ.
 
+**The one switch: a behavior comparison coupled to a trace.** Everything above holds for two
+states of code, config, a schema, or a rendered surface: those stay co-visible, always. One
+comparison may use a switch instead: a before and after of *behavior*, what happens to the data
+over time, drawn as small timelines for one or two real cases, on a page that also traces one
+item through the change (§18, *follow one item*). The switch is allowed only when flipping it
+also moves that trace to the step where the behavior differs, so the reader sees the timeline
+change and the hop that changes it together. A switch that drives a timeline alone is the
+toggle this section forbids.
+
+- **It names the step it drives.** `data-drives="<before trace id>:<step> <after trace id>:<step>"`,
+  the id of the §18 hop list for each state and the 1-based step the switch moves that list to when
+  flipped to that state. Flipping to a state moves that state's list and leaves the other where it
+  was; nothing moves on page load. A switch without both, or naming a step a trace does not have,
+  is a defect.
+- **The markup is both states.** With the script removed, the before and after timelines are
+  both on the page, stacked and labeled, and the switch does nothing. The script hides one only
+  once it runs.
+- **Its timeline values follow §18's value rule**: cited to a fixture at `file:line`, or marked
+  `data-example` under an `example values` label.
+
+```html
+<div class="bh" data-feedback-id="switch-refund-behavior" data-feedback-kind="switch">
+  <button class="bh-switch" type="button" role="switch" aria-checked="true"
+          data-drives="hops-refund-before:2 hops-refund-after:2">Showing: after</button>
+  <div class="bh-state" data-state-of="before"><b>Before</b> · a canceled refund: sent → 422 → nothing recorded</div>
+  <div class="bh-state" data-state-of="after"><b>After</b> · a canceled refund: sent → accepted → recorded</div>
+</div>
+```
+
 **One comparison or many — the ids carry a slug.** The section id is
 `sec-compare-<slug>`, where `<slug>` names the unit being compared (`sec-compare-closeout`,
 `sec-compare-session-ts`). A recap that compares two states of one thing renders one of
@@ -1069,7 +1098,7 @@ unchanged. Two blocks bring their own script, each present only with its block: 
 sitting plan, which counts reviewed hunks per reader and keeps nothing a viewer shares, and
 §18's staged scene, which keeps each view's current step and nothing else.
 
-There is deliberately **no** handler that swaps which state is on screen. Every block here
+There is deliberately **no** handler that swaps which state is on screen, with one exception: §7's behavior switch, which may hide one timeline only because it also moves a trace to the step that explains it, and whose markup shows both states when no script runs. Every block here
 renders all of its states as real elements in the document, so comparison is a glance or a
 scroll — never a click that hides one side. That is also the rule §12 is built to respect. §18's
 Next moves one frame through steps that are all in the list beside it. It never changes which
@@ -1632,8 +1661,8 @@ and say what happens if nobody answers.
 **Scope note — §13's retrospective counterpart.** A decision card renders a commitment a plan
 has made. The trail renders the commitments a *finished diff carries out*, so a reviewer can
 tell a deliberate choice from an accident before reading the hunks. It sits right after the
-overview (§3), in scroll mode only (§16 and §17 order it against the seam and the sitting plan); the
-deck argues its decisions screen by screen instead.
+overview (§3) in a scroll (§16 and §17 order it against the seam and the sitting plan). A deck has
+no trail; it carries the same decisions as quote cards, after the example below.
 
 **Every entry is cited; the code is derived.** What counts as a source, and why there is no
 `asserted` entry, is `visual-rendering-core.md` §1. Show each entry's source with §11's
@@ -1691,6 +1720,26 @@ meta line can link back to it.
 ```
 
 The example shows two entries to keep the markup short. A real trail lists five to eight.
+
+**In a deck: quote cards.** Where a decision was made in someone's words (a review comment, an
+issue comment, a PRD line), the deck shows those words verbatim on the screen where the change
+they caused appears, so the *why* sits next to the change instead of behind a link. One card
+per comment, in the order they were written, each with its author, its date, and a link to the
+comment. Quote only what was said; a decision nobody wrote down is the screen's lede, not a
+card. A quote passes through redaction (`visual-rendering-core.md` §2) first. Each card takes
+the id `quote-<slug>`, slugged by the decision, not the person.
+
+```html
+<blockquote class="dk-quote" data-feedback-id="quote-refuse-expired-tokens" data-feedback-kind="quote">
+  <p>Refreshing here hides the expiry from the client. Send 401 and let it re-auth.</p>
+  <footer>reviewer, PR review thread on session.ts:34 · <a href="#">the comment</a></footer>
+</blockquote>
+<style>
+  .dk-quote{margin:var(--s4) 0 0;max-width:var(--measure);padding:var(--s3) var(--s4);border-left:3px solid var(--accent);
+    background:var(--bg-subtle);border-radius:0 var(--r2) var(--r2) 0;font-size:14px;line-height:1.6}
+  .dk-quote p{margin:0;color:var(--fg)} .dk-quote footer{margin-top:var(--s2);font-size:11.5px;color:var(--fg-muted)}
+</style>
+```
 
 ---
 
@@ -1806,6 +1855,28 @@ is the finding's evidence that the gap is known, and a `planned` chip without on
 comparison already shows it, and a finding per row rebuilds the table as prose. Render the rows
 where the sides disagree, or agree only by copy.
 
+**In a deck.** A multi-repo deck carries the seam too, and it opens the mechanism group (§D5):
+the seam is where the changes on each side have to fit, so it comes after the reader has seen
+the changes and before the aftermath. **One screen per contract.** A contract's comparison and
+its findings share that screen, because Rule 1 (§D2) forbids a comparison that spans screens;
+a second contract gets its own screen. The blocks are this section's `.sm` and `.sf` markup and
+ids, unchanged, placed in the screen's block slot (§D4). The screen's overline names the seam
+(`THE SEAM · WEB → BILLING`), and every pane on it that shows code puts the repository in front
+of the path (`.pane-path`: `billing:app/Http/Requests/RefundRequest.php:22`), because two
+repositories share file names:
+
+```html
+<section class="screen" id="seam-post-refunds" hidden>
+  <p class="ovl">THE SEAM · WEB → BILLING</p>
+  <h1>web and billing spell a refund's canceled status differently.</h1>
+  <p class="lede">A <b>seam</b> is the line between the two repositories: what web puts on the wire
+     beside what billing checks. 1&ndash;3 sentences, every domain term glossed on first use.</p>
+  <!-- this section's .sm comparison for POST /refunds, then its .sf findings, verbatim -->
+</section>
+```
+
+The rail lists each seam screen under the mechanism group, named for its contract.
+
 ---
 
 ## 17. Block: sitting plan (scroll mode, a diff over one reading budget)
@@ -1914,7 +1985,9 @@ views: one picture of boxes, chips, and arrows, drawn once per **view**, each vi
 frame with numbered steps. Pressing Next or Play moves that one view forward: a box lights up,
 its text changes, a dot moves to where the work is, and the caption says what happened and what
 the step rests on. Beside every frame the same steps are a plain numbered list, always visible.
-It is for plans only.
+It draws a plan's order, for the plan subjects `/visual-recap` Step 1 names, and one shape of
+finished diff: a change that moves one item across several hops, drawn as *follow one item*
+(below).
 
 **When to draw one.** The plan states an order: steps of a mechanism, a build order, a before
 and an after that each happen in sequence. A plan with no ordered steps gets a §5 diagram or
@@ -1955,6 +2028,54 @@ one line. With the script removed the page still shows every frame and every lis
 view opens on its first step and waits for the reader. Text from an issue or a conversation goes
 through redaction (`visual-rendering-core.md` §2), is HTML-escaped in the markup, and writes `<`
 as `\u003c` in the JSON.
+
+**Follow one item: the finished-diff mapping.** A finished diff whose behavior is a path (a
+request built on one side of a seam and checked on the other, a record passing through
+layers) is hard to read hunk by hunk, because no hunk shows the order. This scene follows one
+item through that path, and it is how a deck teaches a reader still learning the domain
+(`/visual-recap` Step 1). Draw it only when the diff touches two or more hops of one path. Its
+rules:
+
+- **One step per hop the diff touches**, in the order the item reaches them. A hop the diff did
+  not change but the item still passes through (often the accepting side's validator) is a step
+  too, and cites the unchanged line, as §16 does.
+- **Each step's first source is the hop**: the `file:line` of the hunk or line that handles it,
+  written `<repo>:<path>:<line>` in multi-repo mode. It is read from the diff, so it is derived
+  (`visual-rendering-core.md` §1, *a finished-diff scene grades the hop and the value apart*).
+  The before view cites lines at the base ref; the after view cites them at the head.
+- **Each value the item carries is cited or an example.** A value taken from a fixture or test
+  in the diff cites that `file:line` as the step's second source. Any other value carries
+  `data-example` in the markup, the frame says `example values` on its face, and the step that
+  shows it is asserted, as §18's example-value rule above already says.
+- **Before and after are two co-visible views**, `before` and `after`, with a `fail` or `risk`
+  tone on the side that misbehaves. Never one view whose steps flip between them.
+
+The data takes the same keys as a plan's scene. A finished-diff scene's steps, from the §16
+example's refund:
+
+```json
+{"id": "refund-follow", "w": 340, "h": 250, "aria": "One canceled refund, from web's request builder through billing's validator to billing's ledger, before and after the change.",
+ "items": [
+  {"k": "node", "id": "web", "x": 40, "y": 20, "w": 260, "h": 46, "t": "web", "s": "builds the refund request"},
+  {"k": "edge", "id": "wire", "x": 170, "y": 66, "w": 0, "h": 36},
+  {"k": "node", "id": "rules", "x": 40, "y": 102, "w": 260, "h": 46, "t": "billing", "s": "validates the request"},
+  {"k": "edge", "id": "handoff", "x": 170, "y": 148, "w": 0, "h": 36},
+  {"k": "node", "id": "ledger", "x": 40, "y": 184, "w": 260, "h": 46, "t": "billing ledger", "s": "records the refund"}],
+ "views": [
+  {"id": "before", "label": "Before", "sub": "at the base ref", "tone": "fail", "init": {}, "steps": [
+   {"c": "web sends the refund with status 'canceled'.", "src": ["web:src/refunds/client.ts:41", "web:tests/refunds/client.test.ts:18"], "asserted": false, "set": {"web": "focus"}, "at": "web"},
+   {"c": "billing's rule lists only 'cancelled', so the request is a 422.", "src": ["billing:app/Http/Requests/RefundRequest.php:22"], "asserted": false, "set": {"web": "", "rules": "fail"}, "at": "rules"},
+   {"c": "Nothing reaches the ledger.", "src": ["billing:app/Http/Controllers/RefundController.php:37"], "asserted": false, "set": {"ledger": "dim"}, "at": "rules"}]},
+  {"id": "after", "label": "After", "sub": "at the head", "tone": "ok", "init": {}, "steps": [
+   {"c": "web sends the refund with status 'canceled'.", "src": ["web:src/refunds/client.ts:41", "web:tests/refunds/client.test.ts:18"], "asserted": false, "set": {"web": "focus"}, "at": "web"},
+   {"c": "billing's rule now lists 'canceled', so the request passes.", "src": ["billing:app/Http/Requests/RefundRequest.php:22"], "asserted": false, "set": {"web": "", "rules": "ok"}, "at": "rules"},
+   {"c": "The ledger records it as refund r_1042.", "src": ["billing:app/Http/Controllers/RefundController.php:37"], "asserted": true, "set": {"rules": "", "ledger": "ok"}, "at": "ledger"}]}]}
+```
+
+The first two steps of each view carry values the diff's own test fixes, so they are cited. The
+refund id in the last step appears nowhere in the diff, so it is an example value: the step is
+asserted, the id carries `data-example` in the markup, and the after frame says `example values`.
+The markup, the list, and the script are the plan example's below, unchanged.
 
 **The worked example is the plan in chrislacey89/skills#798, as it was written.** Copy the style
 once per page, a figure per scene, and the script once, after the last figure.
@@ -2247,10 +2368,87 @@ once per page, a figure per scene, and the script once, after the last figure.
 </script>
 ```
 
+**The hop-list form.** A finished-diff trace whose path is a straight line, no branch and no
+loop, may be drawn as a hop list instead of the picture above: a vertical list of numbered
+cards, one per hop, each card's left border in its repository's color and the repository named
+on the card, so color is never the only signal. Back, Next, and Show all move through it, with a
+`Step n of N` label; the current card is lit, and the cards after it are dimmed, never hidden.
+A path that branches stays a picture. The grounding is the mapping's above, card by card: the
+card's `data-src` starts with its hop's `file:line`, a value comes from a fixture cited in the
+same `data-src` or carries `data-example` (and the list then says `example values`), and a card
+that shows an example value has the `asserted` class. The markup is the last step: every card
+lit and the label reading `Step N of N`, so the list reads whole with no script. The id is
+`hops-<slug>`, and a §7 behavior switch drives each list by its id.
+
+```html
+<div class="vr-hops-pair">
+<figure class="vr-hops" id="hops-refund-before" data-feedback-id="hops-refund-before" data-feedback-kind="hops">
+  <figcaption class="vr-hops-title">One canceled refund, from web to billing's ledger, before the change</figcaption>
+  <ol class="vr-hops-list">
+    <li class="vr-hop" data-step="1" data-repo="web" style="--hop:var(--accent)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18"><span class="vr-hop-n">1 · web</span>web sends the refund with status 'canceled'.<span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</span></li>
+    <li class="vr-hop" data-step="2" data-repo="billing" style="--hop:var(--flag-risk)" data-src="billing:app/Http/Requests/RefundRequest.php:22"><span class="vr-hop-n">2 · billing</span>billing's rule lists only 'cancelled', so the request is a 422.<span class="vr-hop-src">billing:app/Http/Requests/RefundRequest.php:22</span></li>
+    <li class="vr-hop" data-step="3" data-repo="billing" style="--hop:var(--flag-risk)" data-src="billing:app/Http/Controllers/RefundController.php:37"><span class="vr-hop-n">3 · billing</span>Nothing reaches the ledger.<span class="vr-hop-src">billing:app/Http/Controllers/RefundController.php:37</span></li>
+  </ol>
+  <div class="vr-hops-ctl"><button type="button" data-hops="back">Back</button><button type="button" data-hops="next">Next</button><button type="button" data-hops="all">Show all</button><span class="vr-hops-at" aria-live="polite">Step 3 of 3</span></div>
+</figure>
+<figure class="vr-hops" id="hops-refund-after" data-feedback-id="hops-refund-after" data-feedback-kind="hops">
+  <figcaption class="vr-hops-title">One canceled refund, from web to billing's ledger, after the change</figcaption>
+  <ol class="vr-hops-list">
+    <li class="vr-hop" data-step="1" data-repo="web" style="--hop:var(--accent)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18"><span class="vr-hop-n">1 · web</span>web sends the refund with status 'canceled'.<span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</span></li>
+    <li class="vr-hop" data-step="2" data-repo="billing" style="--hop:var(--flag-new)" data-src="billing:app/Http/Requests/RefundRequest.php:22"><span class="vr-hop-n">2 · billing</span>billing's rule now lists 'canceled', so the request passes.<span class="vr-hop-src">billing:app/Http/Requests/RefundRequest.php:22</span></li>
+    <li class="vr-hop asserted" data-step="3" data-repo="billing" style="--hop:var(--flag-new)" data-src="billing:app/Http/Controllers/RefundController.php:37"><span class="vr-hop-n">3 · billing</span>The ledger records it as refund <span data-example>r_1042</span>.<span class="vr-hop-src">billing:app/Http/Controllers/RefundController.php:37 · asserted</span></li>
+  </ol>
+  <p class="vr-hops-ex">example values</p>
+  <div class="vr-hops-ctl"><button type="button" data-hops="back">Back</button><button type="button" data-hops="next">Next</button><button type="button" data-hops="all">Show all</button><span class="vr-hops-at" aria-live="polite">Step 3 of 3</span></div>
+</figure>
+</div>
+<style>
+  .vr-hops-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--s4)}
+  .vr-hops{margin:0;font-family:var(--sans);color:var(--fg)} .vr-hops-title{font-size:15px;font-weight:650;margin-bottom:var(--s3)}
+  .vr-hops-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--s2)}
+  .vr-hop{padding:var(--s3) var(--s4);border:1px solid var(--border);border-left:4px solid var(--hop);border-radius:var(--r2);background:var(--bg-elev);font-size:14px}
+  .vr-hop.is-dim{opacity:.4} .vr-hop.is-now{box-shadow:0 0 0 2px var(--accent)}
+  .vr-hop-n{display:block;font:700 11px/1.4 var(--mono);color:var(--fg-muted)} .vr-hop-src{display:block;margin-top:var(--s1);font:11px var(--mono);color:var(--fg-faint)}
+  .vr-hop [data-example]{border-bottom:1px dashed currentColor}
+  .vr-hops-ex{font-size:11px;color:var(--fg-muted)} .vr-hops-ctl{display:flex;gap:var(--s2);align-items:center;margin-top:var(--s3)}
+</style>
+<script>
+  // §18 hop list: the one thing kept is each list's current step. Cards are dimmed, never hidden.
+  (function () {
+    document.querySelectorAll('.vr-hops').forEach(function (fig) {
+      var cards = fig.querySelectorAll('.vr-hop'), at = fig.querySelector('.vr-hops-at'), n = cards.length;
+      function show(k) {
+        fig.dataset.step = k;
+        cards.forEach(function (c, i) { c.classList.toggle('is-dim', i >= k); c.classList.toggle('is-now', i === k - 1); });
+        at.textContent = 'Step ' + Math.min(k, n) + ' of ' + n;
+      }
+      fig.goTo = show;
+      fig.querySelector('[data-hops="back"]').onclick = function () { show(Math.max(1, +fig.dataset.step - 1)); };
+      fig.querySelector('[data-hops="next"]').onclick = function () { show(Math.min(n, +fig.dataset.step + 1)); };
+      fig.querySelector('[data-hops="all"]').onclick = function () { show(n); };
+      show(1);
+    });
+    // §7 behavior switch: flips the timelines and moves the list of the state it flips to.
+    document.querySelectorAll('.bh').forEach(function (box) {
+      var sw = box.querySelector('.bh-switch'), d = sw.dataset.drives.split(' ').map(function (p) { return p.split(':'); });
+      function set(after, drive) {
+        sw.setAttribute('aria-checked', after ? 'true' : 'false');
+        sw.textContent = 'Showing: ' + (after ? 'after' : 'before');
+        box.querySelectorAll('.bh-state').forEach(function (s) { s.hidden = s.dataset.stateOf !== (after ? 'after' : 'before'); });
+        var to = d[after ? 1 : 0], trace = document.getElementById(to[0]);
+        if (drive && trace && trace.goTo) trace.goTo(+to[1]);
+      }
+      sw.onclick = function () { set(sw.getAttribute('aria-checked') !== 'true', true); };
+      set(true);
+    });
+  })();
+</script>
+```
+
 - **Do** give every step a source or the `asserted` mark, in the data and in the list, with the
   same caption in both.
 - **Do** put the key above the first frame, with swatches drawn like the marks they explain.
-- **Don't** put a view behind a tab, a toggle, or any control, and don't start playback on load.
+- **Don't** put a view behind a tab, a toggle, or any control, and don't start playback on load. §7's behavior switch is the one control that hides a state, and only with a trace step it drives.
 - **Don't** let the picture carry a point its list does not: losing the figure never loses the
   finding (`visual-rendering-core.md` §6).
 - **Don't** add state beyond each view's current step, read storage, or make a network call.
@@ -2481,7 +2679,7 @@ slots the screen needs, in this order.
 | lede | `.lede` | 1–3 sentences; **every domain term glossed on first use** (§D6) | authored |
 | chips | `.chip` | 2–4 status pills — `fix` / `op` / `keep` / `miss` | authored flags over derived facts |
 | panes | `.panes` | the before/after pair, together on this screen (Rule 1), side by side or stacked | hunk text derived; pane headers authored |
-| blocks | `.mmd-wrap` / `.term` / `.defs` / any §3–§12 block | diagram, terminal transcript, definition table, contract card, per-unit series | per the block's own rule |
+| blocks | `.mmd-wrap` / `.term` / `.defs` / any §3–§12 block, the §16 seam, or a §18 scene | diagram, terminal transcript, definition table, contract card, per-unit series, a contract across repositories, one item followed through a change | per the block's own rule |
 | notes | `.note` + `.good`/`.warn`/`.bad` | a typed aside — what to notice, what nearly went wrong | authored |
 | keyline | `.keyline` | **one sentence**, the lesson this screen leaves behind. At most one per screen, and not on every screen | authored |
 | stats | `.stat` | 3–5 tabular figures — files, net diff, commits, checks | derived (`git diff --stat`, CI) |
@@ -2578,7 +2776,9 @@ words for them); the reader is told the arc up front on the first screen.
    better. This is where `.panes` earns the deck.
 3. **The mechanism** — what pins the changes so they cannot silently regress: the contract test,
    the hook, the schema constraint. If a change has no mechanism, this group is where you say so
-   in as many words, rather than leaving its absence to be inferred.
+   in as many words, rather than leaving its absence to be inferred. In multi-repo mode the seam
+   screens (§16) open this group: where the two sides must agree is the first thing that has to
+   hold. A *follow one item* scene (§18) sits here too when it shows the path the item takes.
 4. **Aftermath** — what was fixed versus filed, what is deliberately still open, what the reviewer
    is being asked to decide, and the lesson that rode along. This is also where the **Copy
    feedback** block goes when the deck is being handed off rather than walked through in the room
@@ -2599,8 +2799,27 @@ opening screen.
 Write the premise screen under `/re-pitch`'s rule set:
 
 - **One anchor sentence first** — the whole change in a sentence a reader can carry.
-- **Every domain term glossed on first use**, in the sentence that uses it. Not a glossary block
-  the reader has to cross-reference; that is the legend the callout rule already forbids.
+- **Every domain term glossed on first use**, in the sentence that uses it. That gloss is
+  never dropped.
+- **A glossary card, only for a reader learning the domain** (`/visual-recap` Step 1). It sits
+  on the premise screen beside the first-use glosses, never instead of them: one line per term,
+  in the order the terms first appear, each line the same gloss the sentence gives. It is
+  something to return to on a later screen, not something to read before the story starts, so
+  the anchor sentence still comes first. A deck for a reader who already holds the domain has
+  no glossary card, and a scroll never has one.
+
+```html
+<dl class="dk-gloss" data-feedback-id="gloss" data-feedback-kind="glossary">
+  <dt>seam</dt><dd>the line between web and billing: what one sends, what the other checks</dd>
+  <dt>outcome</dt><dd>billing's answer for one refund: recorded, rejected, or pending</dd>
+</dl>
+<style>
+  .dk-gloss{display:grid;grid-template-columns:max-content 1fr;gap:var(--s1) var(--s4);margin:var(--s4) 0 0;
+    max-width:var(--measure);padding:var(--s3) var(--s4);border:1px solid var(--border);border-radius:var(--r2);
+    background:var(--bg-subtle);font-size:13px;line-height:1.55}
+  .dk-gloss dt{font-family:var(--mono);font-weight:600;color:var(--fg)} .dk-gloss dd{margin:0;color:var(--fg-muted)}
+</style>
+```
 - **Sentences capped.** A premise screen that runs long has become the thing it exists to
   replace.
 - **No forward references.** Nothing on the premise screen may depend on a screen the reader has

@@ -40,6 +40,14 @@
 #      scratch sidecars. Every refusal exits nonzero with a reason on stderr
 #      and nothing on stdout, so a failed read never looks like an empty plan.
 #      The rule for what counts as a PRD is pinned to the one /execute reads.
+#   6. §18's finished-diff data (follow one item, chrislacey89/skills#849):
+#      two views, before then after, and every step cites the file:line of
+#      its hop and names only items the scene draws. The hop-list form: each
+#      card cites its hop, an example value is asserted, the markup is the
+#      last step, the script is closed, for the before list and the after
+#      list alike. A §7 behavior switch names a step in each of the two
+#      traces (data-drives), flipping it moves the list of the state it
+#      flips to and nothing moves on load, and its markup carries both states.
 #
 # WHAT IT DOES NOT CHECK: that a caption is true or that a picture is clear.
 # No prose is searched for a rule's wording
@@ -109,7 +117,8 @@ unescape() { sed -e 's/&lt;/</g; s/&gt;/>/g; s/&quot;/"/g; s/&amp;/\&/g'; }
 
 design_s18="$(span '^## 18[.] Block: staged scene' '^## ' <"$DESIGN")"
 [ -n "$design_s18" ] || fatal "$DESIGN has no '## 18. Block: staged scene' section"
-example="$(html_fences <<<"$design_s18")"
+# The plan example is every html fence before the hop-list form; that form has its own checks.
+example="$(awk '/^[*][*]The hop-list form[.][*][*]/ {exit} {print}' <<<"$design_s18" | html_fences)"
 [ -n "$example" ] || fatal "§18 has no html example"
 tokens="$(span '^## 1[.] ' '^## 2[.] ' <"$DESIGN" | first_html_fence)"
 [ -n "$tokens" ] || fatal "§1 has no token block"
@@ -383,9 +392,9 @@ else
         page >"$tmp/page.html"
         # A document just big enough for the script: a tree, the selectors it
         # uses, and a clock that records what was scheduled.
-        cat >"$tmp/run.js" <<'JS'
+        # The stand-in page the plan scene's script and the hop list's script both run in.
+        cat >"$tmp/dom.js" <<'JS'
 const fs = require('fs');
-const [file, scriptFile, mode] = process.argv.slice(2);
 const key = k => 'data-' + k.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
 const decode = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 class El {
@@ -402,6 +411,13 @@ class El {
   append(...els) { els.forEach(e => { e.parent = this; this.kids.push(e); }); }
   before(e) { e.parent = this.parent; this.parent.kids.splice(this.parent.kids.indexOf(this), 0, e); }
   addEventListener(k, fn) { this.on[k] = fn; }
+  get classList() {
+    return { toggle: (name, on) => {
+      const set = new Set((this.attrs.class || '').split(' ').filter(Boolean));
+      if (on) set.add(name); else set.delete(name);
+      this.attrs.class = [...set].join(' ');
+    } };
+  }
   matches(sel) {
     const m = /^([a-z]*)(?:\.([\w-]+))?(?:\[([\w-]+)(?:="([^"]*)")?\])?$/.exec(sel);
     if (!m) throw new Error('selector not supported by the test document: ' + sel);
@@ -412,24 +428,34 @@ class El {
   querySelectorAll(sel) { return this.kids.flatMap(k => [...(k.matches(sel) ? [k] : []), ...k.querySelectorAll(sel)]); }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
 }
-const root = new El('root');
-let at = root;
-for (const t of fs.readFileSync(file, 'utf8').match(/<!--[\s\S]*?-->|<style>[\s\S]*?<\/style>|<script>[\s\S]*?<\/script>|<\/[^>]+>|<[^>]+>|[^<]+/g)) {
-  if (t.startsWith('<!') || t.startsWith('<style>') || t.startsWith('<script>')) continue;
-  if (t.startsWith('</')) {
-    const tag = t.slice(2, -1);
-    let p = at;
-    while (p && p.tag !== tag) p = p.parent;
-    if (p && p.parent) at = p.parent;
-  } else if (t.startsWith('<')) {
-    const tag = /^<([^\s/>]+)/.exec(t)[1];
-    const attrs = {};
-    for (const a of t.slice(tag.length + 1).matchAll(/([^\s=\/>"]+)(?:="([^"]*)")?/g)) attrs[a[1]] = decode(a[2] ?? '');
-    const el = new El(tag, attrs);
-    at.append(el);
-    if (!t.endsWith('/>') && !['meta', 'br', 'input'].includes(tag)) at = el;
-  } else at.append(new El('#', {}, decode(t)));
+function load(file) {
+  const root = new El('root');
+  let at = root;
+  for (const t of fs.readFileSync(file, 'utf8').match(/<!--[\s\S]*?-->|<style>[\s\S]*?<\/style>|<script>[\s\S]*?<\/script>|<\/[^>]+>|<[^>]+>|[^<]+/g)) {
+    if (t.startsWith('<!') || t.startsWith('<style>') || t.startsWith('<script>')) continue;
+    if (t.startsWith('</')) {
+      const tag = t.slice(2, -1);
+      let p = at;
+      while (p && p.tag !== tag) p = p.parent;
+      if (p && p.parent) at = p.parent;
+    } else if (t.startsWith('<')) {
+      const tag = /^<([^\s/>]+)/.exec(t)[1];
+      const attrs = {};
+      for (const a of t.slice(tag.length + 1).matchAll(/([^\s=\/>"]+)(?:="([^"]*)")?/g)) attrs[a[1]] = decode(a[2] ?? '');
+      const el = new El(tag, attrs);
+      at.append(el);
+      if (!t.endsWith('/>') && !['meta', 'br', 'input'].includes(tag)) at = el;
+    } else at.append(new El('#', {}, decode(t)));
+  }
+  return root;
 }
+module.exports = { El, load };
+JS
+        cat >"$tmp/run.js" <<'JS'
+const fs = require('fs');
+const [file, scriptFile, mode] = process.argv.slice(2);
+const { El, load } = require('./dom.js');
+const root = load(file);
 const fig = root.querySelector('figure.vr-scene');
 if (mode === 'probe') {
   // The planted page: does its data still parse with the </script> caption in it?
@@ -940,6 +966,230 @@ clean "every field and Boundary Map part has a row" "$(unmapped "$slice_map" "$f
 $parts")"
 flags "a field with no row" "$(unmapped "$slice_map" "$fields
 a_field_with_no_row")"
+
+# -----------------------------------------------------------------------------
+section "a finished-diff scene: every step cites its hop"
+# -----------------------------------------------------------------------------
+# The follow-one-item data in §18. Its hops are derived from the diff, so a step
+# whose sources hold no file:line (repo-prefixed or not) has lost its grounding.
+diff_scene="$(awk '/^```json$/ {on = 1; next} on && /^```$/ {exit} on' <<<"$design_s18")"
+jq -e '.views | type == "array"' <<<"$diff_scene" >/dev/null 2>&1 || fatal "§18 has no finished-diff scene data in a json fence"
+check "the finished-diff scene has two views, before then after" "before after" \
+    "$(jq -r '[.views[].id] | join(" ")' <<<"$diff_scene")"
+clean "every finished-diff step has a source or asserted: true" "$(unmarked_steps <<<"$diff_scene")"
+# hopless_steps: each step whose first source is not a <repo>:<path>:<line> or <path>:<line> cite.
+hopless_steps() {
+    jq -r '.views[] | .id as $v | .steps[]
+        | select(((.src // [])[0] // "" | test("^([A-Za-z0-9._-]+:)?[^ :]+:[0-9]+(-[0-9]+)?$")) | not)
+        | $v + ": " + .c'
+}
+clean "every finished-diff step starts its sources with the file:line of its hop" "$(hopless_steps <<<"$diff_scene")"
+flags "a step whose hop cite is not first" "$(jq '.views[0].steps[0].src = ["chrislacey89/skills#849 Problem", "web:src/refunds/client.ts:41"]' <<<"$diff_scene" | hopless_steps)"
+# misbehaving_views: each view toned fail or risk whose steps never mark an item fail or risk.
+misbehaving_views() {
+    jq -r '[.views[] | select(.tone == "fail" or .tone == "risk")] as $bad
+        | if ($bad | length) == 0 then "no view carries a fail or risk tone"
+          else $bad[] | select(([.steps[] | (.set // {}) | to_entries[] | .value] | any(. == "fail" or . == "risk")) | not)
+               | .id + ": toned " + .tone + " but no step marks an item " + .tone end'
+}
+clean "a finished-diff view carries a fail or risk tone, and its steps show it" "$(misbehaving_views <<<"$diff_scene")"
+flags "no view toned fail or risk" "$(jq '.views[0].tone = "ok"' <<<"$diff_scene" | misbehaving_views)"
+flags "a fail tone no step shows" "$(jq '.views[0].steps[].set |= with_entries(select(.value != "fail"))' <<<"$diff_scene" | misbehaving_views)"
+flags "a step citing only an issue" "$(jq '.views[0].steps[0].src = ["chrislacey89/skills#849 Problem"]' <<<"$diff_scene" | hopless_steps)"
+flags "a step with no sources" "$(jq '.views[0].steps[0].src = []' <<<"$diff_scene" | hopless_steps)"
+# Each step's set and at keys name an item the scene draws.
+dangling="$(jq -r '[.items[].id] as $ids | .views[] | .id as $v | .steps[]
+    | ([.at] + ((.set // {}) | keys)) | map(select(. != null and (. as $k | $ids | index($k) | not)))[]
+    | $v + ": " + .' <<<"$diff_scene")"
+clean "every finished-diff step names items the scene draws" "$dangling"
+
+# -----------------------------------------------------------------------------
+section "the hop-list form: every card grounded, nothing hidden"
+# -----------------------------------------------------------------------------
+hops="$(awk '/^[*][*]The hop-list form[.][*][*]/ {on = 1} on' <<<"$design_s18" | first_html_fence)"
+[ -n "$hops" ] || fatal "§18 has no hop-list example after '**The hop-list form.**'"
+hops_markup="$(without_scripts <<<"$hops")"
+# fig_of <id>: one figure's markup, from the markup on stdin.
+fig_of() { awk -v id="id=\"$1\"" '/<figure / && index($0, id) {on = 1} on {print} on && /<\/figure>/ {exit}'; }
+# hop_defects: a card whose data-src does not start with a file:line, or whose
+# example value is not marked asserted.
+hop_defects() {
+    local li first
+    while IFS= read -r li; do
+        [ -n "$li" ] || continue
+        first="$(attr data-src <<<"$li" | sed 's/;.*//')"
+        grep -qE '^([A-Za-z0-9._-]+:)?[^ :]+:[0-9]+(-[0-9]+)?$' <<<"$first" || printf 'no hop cite: %s\n' "$(attr data-step <<<"$li")"
+        if grep -qF 'data-example' <<<"$li" && ! grep -qE 'class="vr-hop asserted"' <<<"$li"; then
+            printf 'example value not asserted: %s\n' "$(attr data-step <<<"$li")"
+        fi
+    done <<<"$1"
+}
+# repo_defects: a card with no data-repo, or whose label does not name it.
+repo_defects() {
+    local li repo
+    while IFS= read -r li; do
+        [ -n "$li" ] || continue
+        repo="$(attr data-repo <<<"$li")"
+        [ -n "$repo" ] || { printf 'no repository: %s\n' "$(attr data-step <<<"$li")"; continue; }
+        grep -qF "· $repo<" <<<"$li" || printf 'label does not name %s: %s\n' "$repo" "$(attr data-step <<<"$li")"
+    done <<<"$1"
+}
+# Before and after are two lists; each is held to the same checks.
+for which in before after; do
+    list="$(fig_of "hops-refund-$which" <<<"$hops_markup")"
+    [ -n "$list" ] || fatal "the hop-list example has no hops-refund-$which list"
+    cards="$(grep -E '<li class="vr-hop[ "]' <<<"$list")"
+    n_cards="$(grep -c . <<<"$cards")"
+    clean "$which list: every hop card names its repository" "$(repo_defects "$cards")"
+    flags "$which list: a card with no repository" "$(repo_defects "$(sed '1s/ data-repo="[^"]*"//' <<<"$cards")")"
+    flags "$which list: a card whose label omits its repository" "$(repo_defects "$(sed '1s/ · [a-z]*</ · </' <<<"$cards")")"
+    clean "$which list: every hop card starts its data-src with its hop's file:line" "$(hop_defects "$cards")"
+    flags "$which list: a card citing only an issue" "$(hop_defects "$(sed '1s/data-src="[^"]*"/data-src="chrislacey89\/skills#849"/' <<<"$cards")")"
+    if grep -qF 'data-example' <<<"$cards"; then
+    flags "$which list: an example value on an unasserted card" "$(hop_defects "${cards//class=\"vr-hop asserted\"/class=\"vr-hop\"}")"
+        if grep -qF '>example values<' <<<"$list"; then ok "$which list: the list says example values"; else bad "$which list: an example value with no 'example values' label"; fi
+    fi
+    check "$which list: cards are numbered 1 to N in order" "$(seq 1 "$n_cards" | paste -sd' ' -)" "$(attr data-step <<<"$cards" | paste -sd' ' -)"
+    # missing_controls <markup>: each of back, next and all with no button in the markup.
+    missing_controls() {
+        local b
+        for b in back next all; do
+            grep -qF "data-hops=\"$b\"" <<<"$1" || printf 'no %s control\n' "$b"
+        done
+    }
+    clean "$which list: the list has its back, next and all controls" "$(missing_controls "$list")"
+    flags "$which list: a list whose Show all button is gone from the markup" "$(missing_controls "$(sed 's/<button type="button" data-hops="all">[^<]*<\/button>//' <<<"$list")")"
+    check "$which list: the markup is the last step" "Step $n_cards of $n_cards" "$(inner 'class="vr-hops-at"' <<<"$list")"
+    clean "$which list: no card is dimmed or hidden in the markup" "$(grep -nE 'is-dim|is-now| hidden' <<<"$cards")"
+done
+
+hop_script="$(scene_script <<<"$hops")"
+[ -n "$hop_script" ] || fatal "the hop-list example has no script"
+clean "the hop-list script makes no network call and keeps no storage" "$(closed_defects "$hop_script")"
+clean "the hop-list script starts no playback by itself" "$(autoplay_defects "$hop_script")"
+
+# -----------------------------------------------------------------------------
+section "a behavior switch names the trace step it drives"
+# -----------------------------------------------------------------------------
+# switch_defects <doc>: each bh-switch that does not name exactly two traces
+# (before, then after), or names one absent from the doc or a step past that
+# trace's last card.
+switch_defects() {
+    local line d pair id step have n
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        d="$(sed -nE 's/.*data-drives="([^"]*)".*/\1/p' <<<"$line")"
+        [ -n "$d" ] || { printf 'no data-drives: %s\n' "$line"; continue; }
+        n="$(wc -w <<<"$d" | tr -d ' ')"
+        [ "$n" -eq 2 ] || { printf 'not a before and an after trace: %s\n' "$d"; continue; }
+        for pair in $d; do
+            case "$pair" in
+                *:*) ;;
+                *) printf 'no step: %s\n' "$pair"; continue ;;
+            esac
+            id="${pair%%:*}"; step="${pair##*:}"
+            have="$(awk -v id="[ <]id=\"$id\"" '$0 ~ id {on = 1} on && /<li class="vr-hop[ "]/ {n++} on && /<\/figure>/ {print n + 0; exit}' <<<"$1")"
+            if [ -z "$have" ]; then printf 'drives a trace not on the page: %s\n' "$pair"; continue; fi
+            case "$step" in ''|*[!0-9]*) printf 'not a step number: %s\n' "$pair"; continue ;; esac
+            if [ "$step" -lt 1 ] || [ "$step" -gt "$have" ]; then printf 'step past the trace: %s of %s\n' "$pair" "$have"; fi
+        done
+    done < <(grep -E 'class="bh-switch"' <<<"$1")
+}
+design_all="$(cat "$DESIGN")"
+n_switch="$(grep -cE 'class="bh-switch"' <<<"$design_all")"
+if [ "$n_switch" -ge 1 ]; then ok "the design doc shows a behavior switch to copy"; else bad "the design doc shows no behavior switch"; fi
+# The switch's attributes may wrap: join each button onto one line first.
+switch_lines() { awk '/<button class="bh-switch"/ {buf = ""; on = 1} on {buf = buf " " $0} on && />/ {print buf; on = 0}' <<<"$1"; }
+clean "every behavior switch drives a step its trace has" "$(switch_defects "$(switch_lines "$design_all")
+$hops")"
+flags "a switch with no data-drives" "$(switch_defects '<button class="bh-switch" type="button">Showing: after</button>')"
+flags "a switch with only one trace" "$(switch_defects "<button class=\"bh-switch\" data-drives=\"hops-refund-after:2\">x</button>
+$hops")"
+flags "a switch past the trace's last step" "$(switch_defects "<button class=\"bh-switch\" data-drives=\"hops-refund-before:9 hops-refund-after:2\">x</button>
+$hops")"
+flags "a switch whose trace id survives only inside data-feedback-id" "$(switch_defects "<button class=\"bh-switch\" data-drives=\"hops-refund-before:1 hops-refund-after:1\">x</button>
+${hops//' id="hops-refund-before"'/}")"
+flags "a switch naming a trace not on the page" "$(switch_defects "<button class=\"bh-switch\" data-drives=\"hops-nowhere:1 hops-refund-after:1\">x</button>
+$hops")"
+bh="$(span '^[*][*]The one switch' '^```$' <"$DESIGN" | sed '1,/^```html$/d')"
+for st in before after; do
+    if grep -qF "data-state-of=\"$st\"" <<<"$bh"; then ok "the switch's markup carries its $st state"; else bad "the switch's markup is missing its $st state"; fi
+done
+clean "neither state is hidden in the markup" "$(grep -n 'bh-state[^>]* hidden' <<<"$bh")"
+
+# The hop list and the switch, run: the script is loaded in the stand-in page
+# with the example's markup, then driven the way a reader would.
+if [ -f "$tmp/dom.js" ]; then
+    printf '%s\n' "$hop_script" >"$tmp/hops.js"
+    { printf '%s\n' "$hops_markup"; printf '%s\n' "$bh"; } >"$tmp/hops.html"
+    cat >"$tmp/hops-run.js" <<'JS'
+const fs = require('fs');
+const [file, scriptFile] = process.argv.slice(2);
+const { load } = require('./dom.js');
+const root = load(file);
+const find = (el, id) => el.attrs.id === id ? el : el.kids.map(k => find(k, id)).find(Boolean);
+new Function('document', fs.readFileSync(scriptFile, 'utf8'))({
+  querySelectorAll: s => root.querySelectorAll(s),
+  querySelector: s => root.querySelector(s),
+  getElementById: id => find(root, id) || null,
+});
+const say = (good, what) => console.log((good ? 'ok ' : 'FAIL ') + what);
+const [figB, figA] = ['hops-refund-before', 'hops-refund-after'].map(id => find(root, id));
+const cardsOf = fig => fig.querySelectorAll('.vr-hop');
+const label = fig => fig.querySelector('.vr-hops-at').textContent;
+const classes = c => (c.attrs.class || '').split(' ');
+// lit(fig, k): the cards at and before step k are not dimmed, the cards after are, and only card k is the current one.
+const lit = (fig, k) => cardsOf(fig).every((c, i) => classes(c).includes('is-dim') === (i >= k) && classes(c).includes('is-now') === (i === k - 1));
+const at = (fig, k) => label(fig) === `Step ${k} of 3` && lit(fig, k);
+const hid = () => [figB, figA].some(f => cardsOf(f).some(c => 'hidden' in c.attrs || c.hidden));
+const press = (fig, name) => fig.querySelector(`button[data-hops="${name}"]`).onclick();
+const box = root.querySelector('.bh');
+const sw = box.querySelector('.bh-switch');
+const shown = () => box.querySelectorAll('.bh-state').filter(s => !s.hidden).map(s => s.attrs['data-state-of']).join();
+say(at(figB, 1) && at(figA, 1), 'loading lights the first card of each list and moves neither');
+say(shown() === 'after', 'loading shows the after state');
+sw.onclick();
+say(shown() === 'before' && at(figB, 2) && at(figA, 1), 'switching to before moves the before list to the step the switch names and leaves the after list');
+press(figB, 'next');
+say(at(figB, 3), 'Next lights the next card of the before list');
+sw.onclick();
+say(shown() === 'after' && at(figA, 2) && at(figB, 3), 'switching to after moves the after list to the step the switch names and leaves the before list');
+sw.onclick();
+say(shown() === 'before' && at(figB, 2), 'switching to before again moves the before list back to its step');
+press(figA, 'next');
+say(at(figA, 3), 'Next lights the next card');
+press(figA, 'next');
+say(at(figA, 3), 'Next stops at the last card');
+press(figA, 'back');
+say(at(figA, 2), 'Back returns to the card before');
+press(figA, 'all');
+say(label(figA) === 'Step 3 of 3' && cardsOf(figA).every(c => !classes(c).includes('is-dim')), 'Show all leaves no card dimmed');
+press(figA, 'back'); press(figA, 'back'); press(figA, 'back');
+say(at(figA, 1), 'Back stops at the first card');
+say(!hid() && cardsOf(figA).length === 3 && cardsOf(figB).length === 3, 'no card is ever hidden, only dimmed');
+JS
+    if node "$tmp/hops-run.js" "$tmp/hops.html" "$tmp/hops.js" >"$tmp/hops.out" 2>"$tmp/hops.err"; then
+        while IFS= read -r line; do
+            case "$line" in "ok "*) ok "hop run: ${line#ok }" ;; *) bad "hop run: ${line#FAIL }" ;; esac
+        done <"$tmp/hops.out"
+    else
+        bad "the hop-list script runs against the example" "$(cat "$tmp/hops.err")"
+    fi
+    # Self-tests: a changed copy of the script must fail the run.
+    hop_run_fails() {
+        printf '%s\n' "$1" >"$tmp/hops-mutant.js"
+        local out
+        out="$(node "$tmp/hops-run.js" "$tmp/hops.html" "$tmp/hops-mutant.js" 2>&1)"
+        grep -qE '^FAIL |Error' <<<"$out"
+    }
+    if hop_run_fails "${hop_script//"i >= k"/"i < k"}"; then ok "self-test, caught: the wrong cards dimmed"; else bad "self-test, missed: the wrong cards dimmed"; fi
+    if hop_run_fails "${hop_script//"c.classList.toggle('is-dim', i >= k);"/"c.hidden = i >= k;"}"; then ok "self-test, caught: cards hidden instead of dimmed"; else bad "self-test, missed: cards hidden instead of dimmed"; fi
+    if hop_run_fails "${hop_script//"if (drive && trace && trace.goTo) trace.goTo(+to[1]);"/}"; then ok "self-test, caught: the switch leaves the traces where they were"; else bad "self-test, missed: the switch leaves the traces where they were"; fi
+    if hop_run_fails "${hop_script//"d[after ? 1 : 0]"/"d[1]"}"; then ok "self-test, caught: the switch moves only the after list"; else bad "self-test, missed: the switch moves only the after list"; fi
+    if hop_run_fails "${hop_script//"if (drive && trace"/"if (trace"}"; then ok "self-test, caught: the switch moves a trace on page load"; else bad "self-test, missed: the switch moves a trace on page load"; fi
+else
+    printf '  SKIP hop run: node is not on PATH, so the hop-list script was not run\n'
+fi
 
 printf '\n---\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
