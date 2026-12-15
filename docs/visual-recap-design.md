@@ -2386,7 +2386,7 @@ lit and the label reading `Step N of N`, so the list reads whole with no script.
 ```html
 <div class="vr-hops-pair">
 <figure class="vr-hops" id="hops-refund-before" data-feedback-id="hops-refund-before" data-feedback-kind="hops">
-  <figcaption class="vr-hops-title">One canceled refund, from web to billing's ledger, before the change</figcaption>
+  <figcaption class="vr-hops-title">One canceled refund, from web to billing's ledger, before the change, where billing refuses it with a 422</figcaption>
   <ol class="vr-hops-list">
     <li class="vr-hop" data-step="1" data-repo="web" style="--hop:var(--accent)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18"><span class="vr-hop-n">1 · web</span>web sends the refund with status 'canceled'.<span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</span></li>
     <li class="vr-hop" data-step="2" data-repo="billing" style="--hop:var(--flag-moved)" data-src="billing:app/Http/Requests/RefundRequest.php:22"><span class="vr-hop-n">2 · billing</span>billing's rule lists only 'cancelled', so the request is a 422.<span class="vr-hop-src">billing:app/Http/Requests/RefundRequest.php:22</span></li>
