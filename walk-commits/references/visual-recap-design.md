@@ -103,6 +103,9 @@ this section).
     --flag-risky:hsl(356 66% 52%);
     /* the opt-in sixth callout kind (§6) — labels a line, never a file */
     --flag-fw:hsl(188 74% 34%);
+    /* repository identity in a multi-repo trace (the hop list, §18) — carries no status */
+    --repo-a:hsl(335 66% 50%);
+    --repo-b:hsl(85 60% 36%);
     /* syntax tokens — language-agnostic roles (mapping table below the block),
        tuned to never clash with add/del */
     --sx-k:hsl(265 60% 52%);  /* keyword / command */
@@ -141,6 +144,8 @@ this section).
       --flag-mech:hsl(220 12% 62%);
       --flag-risky:hsl(2 82% 70%);
       --flag-fw:hsl(186 70% 60%);
+      --repo-a:hsl(335 82% 72%);
+      --repo-b:hsl(85 62% 58%);
       --sx-k:hsl(266 86% 80%);
       --sx-f:hsl(212 94% 78%);
       --sx-v:hsl(312 84% 78%);
@@ -175,6 +180,8 @@ this section).
     --flag-mech:hsl(220 12% 62%);
     --flag-risky:hsl(2 82% 70%);
     --flag-fw:hsl(186 70% 60%);
+    --repo-a:hsl(335 82% 72%);
+    --repo-b:hsl(85 62% 58%);
     --sx-k:hsl(266 86% 80%);
     --sx-f:hsl(212 94% 78%);
     --sx-v:hsl(312 84% 78%);
@@ -2372,7 +2379,8 @@ once per page, a figure per scene, and the script once, after the last figure.
 **The hop-list form.** A finished-diff trace whose path is a straight line, no branch and no
 loop, may be drawn as a hop list instead of the picture above: a vertical list of numbered
 cards, one per hop, each card's left border in its repository's color and the repository named
-on the card, so color is never the only signal. A repository keeps one color in every list on
+on the card, so color is never the only signal. The borders take `--repo-a`, `--repo-b`, … in the order the repositories first
+appear, and these tokens carry no status. A repository keeps one color in every list on
 the page; whether a hop went wrong is said in the card's text and the list's caption, never by
 recoloring the border. Back, Next, and Show all move through it, with a
 `Step n of N` label; the current card is lit, and the cards after it are dimmed, never hidden.
@@ -2388,18 +2396,18 @@ lit and the label reading `Step N of N`, so the list reads whole with no script.
 <figure class="vr-hops" id="hops-refund-before" data-feedback-id="hops-refund-before" data-feedback-kind="hops">
   <figcaption class="vr-hops-title">One canceled refund, from web to billing's ledger, before the change, where billing refuses it with a 422</figcaption>
   <ol class="vr-hops-list">
-    <li class="vr-hop" data-step="1" data-repo="web" style="--hop:var(--accent)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18"><span class="vr-hop-n">1 · web</span>web sends the refund with status 'canceled'.<span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</span></li>
-    <li class="vr-hop" data-step="2" data-repo="billing" style="--hop:var(--flag-moved)" data-src="billing:app/Http/Requests/RefundRequest.php:22"><span class="vr-hop-n">2 · billing</span>billing's rule lists only 'cancelled', so the request is a 422.<span class="vr-hop-src">billing:app/Http/Requests/RefundRequest.php:22</span></li>
-    <li class="vr-hop" data-step="3" data-repo="billing" style="--hop:var(--flag-moved)" data-src="billing:app/Http/Controllers/RefundController.php:37"><span class="vr-hop-n">3 · billing</span>Nothing reaches the ledger.<span class="vr-hop-src">billing:app/Http/Controllers/RefundController.php:37</span></li>
+    <li class="vr-hop" data-step="1" data-repo="web" style="--hop:var(--repo-a)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18"><span class="vr-hop-n">1 · web</span>web sends the refund with status 'canceled'.<span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</span></li>
+    <li class="vr-hop" data-step="2" data-repo="billing" style="--hop:var(--repo-b)" data-src="billing:app/Http/Requests/RefundRequest.php:22"><span class="vr-hop-n">2 · billing</span>billing's rule lists only 'cancelled', so the request is a 422.<span class="vr-hop-src">billing:app/Http/Requests/RefundRequest.php:22</span></li>
+    <li class="vr-hop" data-step="3" data-repo="billing" style="--hop:var(--repo-b)" data-src="billing:app/Http/Controllers/RefundController.php:37"><span class="vr-hop-n">3 · billing</span>Nothing reaches the ledger.<span class="vr-hop-src">billing:app/Http/Controllers/RefundController.php:37</span></li>
   </ol>
   <div class="vr-hops-ctl"><button type="button" data-hops="back">Back</button><button type="button" data-hops="next">Next</button><button type="button" data-hops="all">Show all</button><span class="vr-hops-at" aria-live="polite">Step 3 of 3</span></div>
 </figure>
 <figure class="vr-hops" id="hops-refund-after" data-feedback-id="hops-refund-after" data-feedback-kind="hops">
   <figcaption class="vr-hops-title">One canceled refund, from web to billing's ledger, after the change</figcaption>
   <ol class="vr-hops-list">
-    <li class="vr-hop" data-step="1" data-repo="web" style="--hop:var(--accent)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18"><span class="vr-hop-n">1 · web</span>web sends the refund with status 'canceled'.<span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</span></li>
-    <li class="vr-hop" data-step="2" data-repo="billing" style="--hop:var(--flag-moved)" data-src="billing:app/Http/Requests/RefundRequest.php:22"><span class="vr-hop-n">2 · billing</span>billing's rule now lists 'canceled', so the request passes.<span class="vr-hop-src">billing:app/Http/Requests/RefundRequest.php:22</span></li>
-    <li class="vr-hop asserted" data-step="3" data-repo="billing" style="--hop:var(--flag-moved)" data-src="billing:app/Http/Controllers/RefundController.php:37"><span class="vr-hop-n">3 · billing</span>The ledger records it as refund <span data-example>r_1042</span>.<span class="vr-hop-src">billing:app/Http/Controllers/RefundController.php:37 · asserted</span></li>
+    <li class="vr-hop" data-step="1" data-repo="web" style="--hop:var(--repo-a)" data-src="web:src/refunds/client.ts:41; web:tests/refunds/client.test.ts:18"><span class="vr-hop-n">1 · web</span>web sends the refund with status 'canceled'.<span class="vr-hop-src">web:src/refunds/client.ts:41 · web:tests/refunds/client.test.ts:18</span></li>
+    <li class="vr-hop" data-step="2" data-repo="billing" style="--hop:var(--repo-b)" data-src="billing:app/Http/Requests/RefundRequest.php:22"><span class="vr-hop-n">2 · billing</span>billing's rule now lists 'canceled', so the request passes.<span class="vr-hop-src">billing:app/Http/Requests/RefundRequest.php:22</span></li>
+    <li class="vr-hop asserted" data-step="3" data-repo="billing" style="--hop:var(--repo-b)" data-src="billing:app/Http/Controllers/RefundController.php:37"><span class="vr-hop-n">3 · billing</span>The ledger records it as refund <span data-example>r_1042</span>.<span class="vr-hop-src">billing:app/Http/Controllers/RefundController.php:37 · asserted</span></li>
   </ol>
   <p class="vr-hops-ex">example values</p>
   <div class="vr-hops-ctl"><button type="button" data-hops="back">Back</button><button type="button" data-hops="next">Next</button><button type="button" data-hops="all">Show all</button><span class="vr-hops-at" aria-live="polite">Step 3 of 3</span></div>

@@ -1094,10 +1094,10 @@ repo_color_defects() {
     done < <(cut -d' ' -f2 <<<"$pairs" | sort -u)
 }
 clean "each repository keeps one defined color across the hop lists" "$(repo_color_defects "$hops_markup")"
-flags "a repository recolored in one list" "$(repo_color_defects "$(sed '/id="hops-refund-before"/,/<\/figure>/s/--hop:var(--flag-moved)/--hop:var(--flag-new)/' <<<"$hops_markup")")"
+flags "a repository recolored in one list" "$(repo_color_defects "$(sed '/id="hops-refund-before"/,/<\/figure>/s/--hop:var(--repo-b)/--hop:var(--flag-new)/' <<<"$hops_markup")")"
 flags "a card with a raw color instead of a token" "$(repo_color_defects "$(sed -E '/<li class="vr-hop[ "]/s/style="--hop:var[(][^)]*[)]"/style="--hop:hsl(10 80% 50%)"/' <<<"$hops_markup")")"
 flags "a card whose style comes before its repository" "$(repo_color_defects "$(sed -E '/<li class="vr-hop[ "]/s/(data-repo="[^"]*") (style="[^"]*")/\2 \1/' <<<"$hops_markup")")"
-flags "a card colored with a token the core does not define" "$(repo_color_defects "${hops_markup//--flag-moved/--flag-risk}")"
+flags "a card colored with a token the core does not define" "$(repo_color_defects "${hops_markup//--repo-b/--flag-risk}")"
 
 hop_script="$(scene_script <<<"$hops")"
 [ -n "$hop_script" ] || fatal "the hop-list example has no script"
