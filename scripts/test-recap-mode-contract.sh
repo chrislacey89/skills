@@ -295,6 +295,10 @@ d1="$(printf '%s' "$part2" | extract /dev/stdin '^## §D1\. ' '^## §D2\.')"
 # would pass on a one-line rule that had dropped it (#851).
 d1_rule="$(awk '/^[*][*]Is there one story/ {on = 1} on {print} on && /[*][*]$/ {exit}' <<<"$d1")"
 [ -n "$d1_rule" ] || fatal "§D1 has no bolded rule starting '**Is there one story'."
+# The intro near the top of the doc restates the rule in a bolded span that
+# wraps across two lines, so it is read the same way from the file's head.
+intro_rule="$(awk '/[*][*]is there one story/ {on = 1} on {print} on && /[*][*]$/ {exit}' "$design")"
+[ -n "$intro_rule" ] || fatal "the design doc's intro has no bolded rule starting '**is there one story'."
 skill_rule="$(grep -F '> **Is there one story' <<<"$skill_txt" || true)"
 [ -n "$skill_rule" ] || fatal "the skill's Step 1 has no '> **Is there one story' rule line."
 claude_rule="$(grep -F '`/visual-recap` is an optional side-route' "$claude_md" || true)"
@@ -303,6 +307,7 @@ overview_rule="$(grep -F '`/visual-recap` is an optional side-route' "$overview"
 [ -n "$overview_rule" ] || fatal "SYSTEM-OVERVIEW.md has no '/visual-recap is an optional side-route' bullet."
 for clause in 'one story the screens advance' 'still learning the domain' 'auditing parallel hunks'; do
     assert_has "$d1_rule"       "$clause" "§D1's selection rule contains '$clause'"
+    assert_has "$intro_rule"    "$clause" "the design doc's intro restates '$clause' from §D1"
     assert_has "$skill_rule"    "$clause" "the skill's Step 1 rule restates '$clause' from §D1"
     assert_has "$claude_rule"   "$clause" "CLAUDE.md's /visual-recap bullet restates '$clause'"
     assert_has "$overview_rule" "$clause" "SYSTEM-OVERVIEW.md's /visual-recap bullet restates '$clause'"
