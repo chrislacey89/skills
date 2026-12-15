@@ -101,15 +101,18 @@ for b in blocks:
         elif not re.search(r'data-layout="(split|stacked)"', opens[-1][1]):
             problems.append('a .vr-series does not name its layout: ' + opens[-1][1])
 
-# 4. a code line (white-space:pre) never scrolls on its own
+# 4. a code line (white-space:pre) never scrolls on its own. pre-wrap is another
+# value: that text wraps, and overflow-wrap is how it breaks a long word.
 line_rules = 0
+def is_line(decl):
+    return re.search(r'white-space:pre(?![-\w])', decl.replace(' ', ''))
 for sel, decl in styles:
-    if 'white-space:pre' in decl.replace(' ', ''):
+    if is_line(decl):
         line_rules += 1
         if 'overflow' in decl:
             problems.append('CSS line rule %s sets overflow' % sel)
 for _tag, _cl, st, _attrs, _pos, _b in tags:
-    if 'white-space:pre' in st.replace(' ', ''):
+    if is_line(st):
         line_rules += 1
         if 'overflow' in st:
             problems.append('inline code line sets overflow: ' + st[:70])
