@@ -2491,10 +2491,11 @@ them, and if a word needs more than a few words to explain, use a plainer word i
 
 Stops and borders take `--party-a` to `--party-e` in the order the parties first appear. These
 tokens carry no status, and a party keeps its color down the whole list. Past five parties, split
-the trace in two. Back, Next, and Show all move through the list, with a `Step n of N` label, and
-stay in view at the bottom of the window while the list is taller than it. The current card is lit
-and the cards after it are dimmed, never hidden. The markup is the last step: every card lit and
-the label reading `Step N of N`, so the list reads whole with no script. The id is `hops-<slug>`,
+the trace in two. Back and Next move through the list, with a `Step n of N` label, and stay in view
+at the bottom of the window while the list is taller than it. The current card is outlined, and no
+card is ever faded or hidden: a reader who scrolls instead of pressing Next must find every card at
+full strength. The markup outlines none and its label reads `Step N of N`, so the list reads whole
+with no script. The id is `hops-<slug>`,
 a card's is `hops-<slug>-<step>`, and a §7 behavior switch drives the list by its id. The script
 below also runs that switch; leave its second half out when the page has none.
 
@@ -2561,7 +2562,7 @@ below also runs that switch; leave its second half out when the page has none.
     </li>
   </ol>
   <p class="vr-hops-ex">example values: the refund id, marked with a dashed underline</p>
-  <div class="vr-hops-ctl"><button type="button" data-hops="back">Back</button><button type="button" data-hops="next">Next</button><button type="button" data-hops="all">Show all</button><span class="vr-hops-at" aria-live="polite">Step 4 of 4</span></div>
+  <div class="vr-hops-ctl"><button type="button" data-hops="back">Back</button><button type="button" data-hops="next">Next</button><span class="vr-hops-at" aria-live="polite">Step 4 of 4</span></div>
 </figure>
 <style>
   .vr-hops{margin:0;font-family:var(--sans);color:var(--fg)} .vr-hops-title{font-size:17px;font-weight:650;margin-bottom:var(--s3)}
@@ -2575,7 +2576,7 @@ below also runs that switch; leave its second half out when the page has none.
   .vr-hops-stop{display:block;color:var(--del);font-weight:600}
   .vr-hops-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--s3)}
   .vr-hop{padding:var(--s4) var(--s5);border:1px solid var(--border);border-left:5px solid var(--hop);border-radius:var(--r2);background:var(--bg-elev);font-size:15px;line-height:1.55}
-  .vr-hop.is-dim{opacity:.5} .vr-hop.is-now{box-shadow:0 0 0 2px var(--accent)}
+  .vr-hop.is-now{box-shadow:0 0 0 2px var(--accent)}
   .vr-hop-n{display:block;font:700 12px/1.4 var(--mono);color:var(--fg-muted)}
   .vr-hop-say{max-width:var(--measure);margin:var(--s1) 0 0;color:var(--fg-muted)} .vr-hop-say b{color:var(--fg)}
   .vr-hop code{font-family:var(--mono);font-size:.92em;color:var(--fg)}
@@ -2594,17 +2595,17 @@ below also runs that switch; leave its second half out when the page has none.
   .vr-hops-ex{font-size:13px;color:var(--fg-muted)} .vr-hops-ctl{position:sticky;bottom:0;z-index:1;display:flex;gap:var(--s2);align-items:center;margin:var(--s3) -4px 0;padding:var(--s3) 4px;background:var(--bg)}
   .vr-hops-ctl button,.bh-switch{padding:6px 14px;border:1px solid var(--border-strong);border-radius:var(--r1);background:var(--bg-elev);color:var(--fg);font:600 13px var(--sans);cursor:pointer}
   .vr-hops-at{margin-left:var(--s2);font-size:14px;color:var(--fg-muted)}
-  @media print{.vr-hop.is-dim{opacity:1} .vr-hops-ctl{display:none}}
+  @media print{.vr-hops-ctl{display:none}}
 </style>
 <script>
-  // §18 hop list: the one thing kept is each list's current step. Cards are dimmed, never hidden.
+  // §18 hop list: the one thing kept is each list's current step. No card is faded or hidden.
   (function () {
     document.querySelectorAll('.vr-hops').forEach(function (fig) {
       var cards = fig.querySelectorAll('.vr-hop'), at = fig.querySelector('.vr-hops-at'), n = cards.length;
       var vals = fig.querySelectorAll('[data-carry]'), stops = fig.querySelectorAll('.vr-hops-go');
       function show(k) {
         fig.dataset.step = k;
-        cards.forEach(function (c, i) { c.classList.toggle('is-dim', i >= k); c.classList.toggle('is-now', i === k - 1); });
+        cards.forEach(function (c, i) { c.classList.toggle('is-now', i === k - 1); });
         stops.forEach(function (a, i) { a.setAttribute('aria-current', i === k - 1 ? 'step' : 'false'); });
         at.textContent = 'Step ' + Math.min(k, n) + ' of ' + n;
       }
@@ -2616,7 +2617,6 @@ below also runs that switch; leave its second half out when the page has none.
       function step(k) { show(k); cards[k - 1].scrollIntoView({ block: 'center' }); }
       fig.querySelector('[data-hops="back"]').onclick = function () { step(Math.max(1, +fig.dataset.step - 1)); };
       fig.querySelector('[data-hops="next"]').onclick = function () { step(Math.min(n, +fig.dataset.step + 1)); };
-      fig.querySelector('[data-hops="all"]').onclick = function () { show(n); };
       stops.forEach(function (a, i) { a.onclick = function () { step(i + 1); return false; }; });
       vals.forEach(function (v) {
         v.onmouseenter = v.onfocus = function () { light(v.dataset.carry); };

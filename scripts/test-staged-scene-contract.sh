@@ -1085,7 +1085,12 @@ flags "a before and after with nothing marked as different" "$(each_card branch_
 flags "a branch hidden in the markup" "$(each_card branch_defect "${cards//data-when=\"before\"/data-when=\"before\" hidden}")"
 if grep -qF 'vr-hops-ex">example values' <<<"$hops_markup"; then ok "the list says example values"; else bad "an example value with no 'example values' label"; fi
 check "the markup is the last step" "Step $n_cards of $n_cards" "$(inner 'class="vr-hops-at"' <<<"$hops_markup")"
-clean "no card is dimmed, lit, or hidden in the markup" "$(grep -nE 'is-dim|is-now|is-lit|<li [^>]* hidden' <<<"$cards")"
+clean "no card is outlined, lit, or hidden in the markup" "$(grep -nE 'is-now|is-lit|<li [^>]* hidden' <<<"$cards")"
+# faded <text>: a rule that fades cards. A reader who scrolls past the current
+# step must find every card at full strength.
+faded() { grep -oE '[.]vr-hops?[-. {][^}]*opacity:[^;}]*' <<<"$1"; }
+clean "no style fades a card" "$(faded "$hops")"
+flags "a style that fades the cards after the current one" "$(faded "${hops/.vr-hop.is-now{/.vr-hop.is-dim{opacity:.5\} .vr-hop.is-now{}")"
 
 # route_defects <markup>: the route's stops and the cards disagree on count,
 # order, party, color, or the card each stop links to.
@@ -1107,18 +1112,18 @@ if [ "$(grep -n 'class="vr-hops-end"' <<<"$hops_markup" | cut -d: -f1)" -lt "$(g
 check "the ending says what happens both ways" 2 "$(grep -F 'class="vr-hops-end"' <<<"$hops_markup" | grep -oE '<span><b>[A-Z][^<]*:</b> [^<]+' | grep -c .)"
 if grep -qF 'class="vr-hops-stop"' <<<"$hops_markup"; then ok "the route says where the old behavior ends"; else bad "the route does not say where the old behavior ends"; fi
 
-# missing_controls <markup>: each of back, next and all with no button in the
-# markup. The script names all three in its selectors, so it is stripped here,
+# missing_controls <markup>: each of back and next with no button in the
+# markup. The script names both in its selectors, so it is stripped here,
 # inside the check, and not left to the caller (#851).
 missing_controls() {
     local b m
     m="$(without_scripts <<<"$1")"
-    for b in back next all; do
+    for b in back next; do
         grep -qF "data-hops=\"$b\"" <<<"$m" || printf 'no %s control\n' "$b"
     done
 }
-clean "the list has its back, next and all controls" "$(missing_controls "$hops")"
-flags "a fence whose Show all button is gone, script still in it" "$(missing_controls "$(sed 's/<button type="button" data-hops="all">[^<]*<\/button>//g' <<<"$hops")")"
+clean "the list has its back and next controls" "$(missing_controls "$hops")"
+flags "a fence whose Next button is gone, script still in it" "$(missing_controls "$(sed 's/<button type="button" data-hops="next">[^<]*<\/button>//g' <<<"$hops")")"
 
 # party_color_defects <markup>: a party with more than one border color, two
 # parties sharing one, or a color that is not a --party-* token §1 defines. A
@@ -1265,8 +1270,8 @@ const cards = fig.querySelectorAll('.vr-hop');
 const N = cards.length;
 const label = () => fig.querySelector('.vr-hops-at').textContent;
 const classes = c => (c.attrs.class || '').split(' ');
-// at(k): the label says k, the cards up to k are not dimmed, the rest are, and only card k is current.
-const at = k => label() === `Step ${k} of ${N}` && cards.every((c, i) => classes(c).includes('is-dim') === (i >= k) && classes(c).includes('is-now') === (i === k - 1));
+// at(k): the label says k, only card k is current, and the current mark is the only class the script puts on a card.
+const at = k => label() === `Step ${k} of ${N}` && cards.every((c, i) => classes(c).filter(x => x && x !== 'vr-hop' && x !== 'asserted').join() === (i === k - 1 ? 'is-now' : ''));
 const press = name => fig.querySelector(`button[data-hops="${name}"]`).onclick();
 const box = root.querySelector('.bh');
 const sw = box.querySelector('.bh-switch');
@@ -1292,9 +1297,7 @@ say(shown() === 'after' && at(split), 'switching to after moves the list there a
 say(sw.textContent === 'Showing: after' && sw.getAttribute('aria-checked') === 'true', 'switching to after labels the switch after and checks it');
 press('next');
 say(at(split + 1) && scrolled.at(-1) === cards[split], 'Next lights the next card and brings it into view');
-press('all');
-say(label() === `Step ${N} of ${N}` && cards.every(c => !classes(c).includes('is-dim')), 'Show all leaves no card dimmed');
-press('next');
+for (let i = 0; i < N; i++) press('next');
 say(at(N), 'Next stops at the last card');
 for (let i = 0; i < N + 1; i++) press('back');
 say(at(1), 'Back stops at the first card');
@@ -1321,8 +1324,9 @@ JS
         out="$(node "$tmp/hops-run.js" "$tmp/hops.html" "$tmp/hops-mutant.js" 2>&1)"
         grep -qE '^FAIL |Error' <<<"$out"
     }
-    if hop_run_fails "${hop_script//"i >= k"/"i < k"}"; then ok "self-test, caught: the wrong cards dimmed"; else bad "self-test, missed: the wrong cards dimmed"; fi
-    if hop_run_fails "${hop_script//"c.classList.toggle('is-dim', i >= k);"/"c.hidden = i >= k;"}"; then ok "self-test, caught: cards hidden instead of dimmed"; else bad "self-test, missed: cards hidden instead of dimmed"; fi
+    if hop_run_fails "${hop_script//"c.classList.toggle('is-now', i === k - 1);"/"c.classList.toggle('is-now', i === k);"}"; then ok "self-test, caught: the wrong card outlined"; else bad "self-test, missed: the wrong card outlined"; fi
+    if hop_run_fails "${hop_script//"c.classList.toggle('is-now', i === k - 1);"/"c.classList.toggle('is-now', i === k - 1); c.classList.toggle('is-dim', i >= k);"}"; then ok "self-test, caught: later cards marked to fade"; else bad "self-test, missed: later cards marked to fade"; fi
+    if hop_run_fails "${hop_script//"c.classList.toggle('is-now', i === k - 1);"/"c.classList.toggle('is-now', i === k - 1); c.hidden = i >= k;"}"; then ok "self-test, caught: later cards hidden"; else bad "self-test, missed: later cards hidden"; fi
     if hop_run_fails "${hop_script//"if (drive && trace && trace.goTo) trace.goTo(+to[1]);"/}"; then ok "self-test, caught: the switch leaves the list where it was"; else bad "self-test, missed: the switch leaves the list where it was"; fi
     if hop_run_fails "${hop_script//"a.onclick = function () { step(i + 1); return false; };"/}"; then ok "self-test, caught: a stop that does nothing"; else bad "self-test, missed: a stop that does nothing"; fi
     if hop_run_fails "${hop_script//"v.dataset.carry === name"/"name !== null"}"; then ok "self-test, caught: pointing at one value lights them all"; else bad "self-test, missed: pointing at one value lights them all"; fi
