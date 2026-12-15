@@ -18,8 +18,8 @@ reviewer *auditing* a change. **Part II — the walkthrough deck** (§D1–§D9,
 file) is a paged, one-idea-per-screen shell for a reviewer being *argued through* a change with a
 causal arc. Both share the §1 token core, the Grounding Rule, secret-redaction, the reading
 budget, and the transient-artifact rule; they differ in shell and reading order only. The
-selection rule is one line and lives in §D1: **is there one story the screens advance? deck. Is
-the reviewer auditing parallel hunks? scroll.**
+selection rule is one line and lives in §D1: **is there one story the screens advance, or is
+the reader still learning the domain? deck. Is the reviewer auditing parallel hunks? scroll.**
 
 > **This is a reference you inline, not a library you ship.** Exactly like the
 > `recap-feedback v1` serializer in `visual-rendering-core.md` §4: copy the token core and
@@ -2519,8 +2519,8 @@ semantics, and no runtime dependency.
 
 ## §D1. Mode selection (answer this before rendering anything)
 
-**Is there one story the screens advance? → deck. Is the reviewer auditing parallel hunks? →
-scroll.**
+**Is there one story the screens advance, or is the reader still learning the domain? → deck.
+Is the reviewer auditing parallel hunks? → scroll.**
 
 | Take the **deck** when | Take the **scroll** when |
 |---|---|
@@ -2530,7 +2530,9 @@ scroll.**
 | The prose is doing the work and the code excerpts are evidence for it | The code is doing the work and the prose is a label on it |
 
 When both fit, take the scroll — it is the cheaper artifact and the reviewer can always be
-walked through it in chat. When neither fits because the diff is small or obvious, render
+walked through it in chat. The exception is a reader still learning the domain the change
+touches: they take the deck even when the diff looks like an audit, because the scroll's prose
+assumes the project's language and the premise screen (§D6) is where they get it. When neither fits because the diff is small or obvious, render
 nothing; the skip gate outranks both modes.
 
 **The deck does not replace the scroll for narrative-shaped code audits.** A deck screen still

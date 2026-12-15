@@ -289,9 +289,23 @@ d1="$(printf '%s' "$part2" | extract /dev/stdin '^## §D1\. ' '^## §D2\.')"
 # Pull the canonical rule's two clauses out of §D1 and require the skill to
 # carry both. A rule stated only in a bundled reference is a rule the always-on
 # surface can drift from — which is the defect at the top of this file.
-for clause in 'one story the screens advance' 'auditing parallel hunks'; do
-    assert_has "$d1"       "$clause" "§D1's selection rule contains '$clause'"
-    assert_has "$skill_txt" "$clause" "the skill's Step 1 restates '$clause' from §D1"
+#
+# The rule is read from its own bolded lines, not from the whole section: the
+# learner clause also appears in the prose around it, so a whole-file match
+# would pass on a one-line rule that had dropped it (#851).
+d1_rule="$(awk '/^[*][*]Is there one story/ {on = 1} on {print} on && /[*][*]$/ {exit}' <<<"$d1")"
+[ -n "$d1_rule" ] || fatal "§D1 has no bolded rule starting '**Is there one story'."
+skill_rule="$(grep -F '> **Is there one story' <<<"$skill_txt" || true)"
+[ -n "$skill_rule" ] || fatal "the skill's Step 1 has no '> **Is there one story' rule line."
+claude_rule="$(grep -F '`/visual-recap` is an optional side-route' "$claude_md" || true)"
+overview_rule="$(grep -F '`/visual-recap` is an optional side-route' "$overview" || true)"
+[ -n "$claude_rule" ] || fatal "CLAUDE.md has no '/visual-recap is an optional side-route' bullet."
+[ -n "$overview_rule" ] || fatal "SYSTEM-OVERVIEW.md has no '/visual-recap is an optional side-route' bullet."
+for clause in 'one story the screens advance' 'still learning the domain' 'auditing parallel hunks'; do
+    assert_has "$d1_rule"       "$clause" "§D1's selection rule contains '$clause'"
+    assert_has "$skill_rule"    "$clause" "the skill's Step 1 rule restates '$clause' from §D1"
+    assert_has "$claude_rule"   "$clause" "CLAUDE.md's /visual-recap bullet restates '$clause'"
+    assert_has "$overview_rule" "$clause" "SYSTEM-OVERVIEW.md's /visual-recap bullet restates '$clause'"
 done
 assert_has "$skill_txt" 'Part II' "the skill routes readers to Part II by name"
 assert_has "$skill_txt" 'Part I'  "the skill routes readers to Part I by name"

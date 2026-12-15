@@ -119,7 +119,7 @@ The diff is three-dot and the log two-dot inside each scope, for the reason the 
 
 **Then choose the mode, and say which you chose and why.** There are two canonical modes and they answer different questions. Do not default into one — a mode that is never selected is a mode that happens when nothing selects anything.
 
-> **Is there one story the screens advance? → the deck. Is the reviewer auditing parallel hunks? → the scroll.**
+> **Is there one story the screens advance, or is the reader still learning the domain? → the deck. Is the reviewer auditing parallel hunks? → the scroll.**
 
 - **Scroll recap** (`references/visual-recap-design.md` Part I, §1–§18) — a single scrolling column. Take it when the reviewer's job is to check a topology: which files moved, which contracts changed, which hunks are load-bearing. They already hold the *why* and need the *where*.
 - **Walkthrough deck** (`references/visual-recap-design.md` Part II, §D1–§D9) — one idea per screen, paged, with a grouped rail and the arc **premise → the changes → the mechanism → aftermath**. Take it when the change has a causal arc and the *why* has to land before any hunk means anything: a sweep with one thesis, a chain of moves that depend on each other, a review's own story.
