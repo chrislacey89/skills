@@ -1,6 +1,6 @@
 ---
 name: exploratory-qa
-description: "User-invoked side-route for an unattended exploratory QA pass on a built feature that shows records to a user, before the human's manual QA. A guarded session explores a disposable local copy of the app with a browser and seeded data, and writes a sealed debrief of facts. It never fixes code, never files issues, and never touches a system the profile does not declare disposable. Not for intake of reported bugs (that is /qa), not for codebase search, not model-invoked."
+description: "User-invoked side-route for an unattended exploratory QA pass on a built feature that shows records to a user, before the human's manual QA. A guarded session explores a disposable local copy of the app with a browser and seeded data, and writes a sealed debrief of facts. It never fixes code, never files issues, and never touches a system the profile does not declare disposable. Start it in a fresh session, which it holds until the conversation is cleared (§ How the session is held). Not for intake of reported bugs (that is /qa), not for codebase search, not model-invoked."
 disable-model-invocation: true
 hooks:
   PreToolUse:
