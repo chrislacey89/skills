@@ -84,6 +84,8 @@ This is the heart of the interview — walking the decision tree one branch at a
 
 **Explore the codebase.** When a question can be answered by reading the code, read the code instead of asking. When exploring reveals constraints the user didn't mention, surface them: "I see the current auth system uses X — does that constrain our approach here?"
 
+**Explore the recorded lessons too.** Before marking an option that defers to a person ("ask the maintainer first") as Recommended, search the project's lesson store for the question's keywords. Run `SC="<this skill's directory>/references/sidecar.sh"; bash "$SC" solutions-dirs`, which calls this skill's bundled resolver, [references/sidecar.sh](references/sidecar.sh), by its absolute installed path, then grep each directory it prints that exists. When a lesson answers the question, use its answer in place of that option. When none does, name in the option what was searched; the question also becomes an `Uncertain` assumption with a research question, and the full read is left to `/research` Phase 3.
+
 ## Phase 3: Close
 
 **End by agreement, not completion.** The session ends when you and the user have shared understanding of what to build — not when every conceivable question has been answered. Some questions will be answered by `/research`; some will be resolved during PRD writing; some will emerge during implementation. The goal is "enough understanding to research intelligently," not "every detail specified." Accept imperfection and proceed.
