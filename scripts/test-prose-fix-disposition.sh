@@ -43,6 +43,12 @@
 #      another worktree's entry (#334 left push and pop allowed in the guard).
 #      Item 6 commits through the repo's hooks and reports a refused commit as
 #      `blocked` (#803; /pre-merge leaves lint and tests to the hooks).
+#   7. Step 3's sibling block (#856), run as written under bash and zsh on a
+#      branch stacked on a sibling, with the base moved on since. It prints the
+#      number of sibling lines and marks each site by whether this branch
+#      changed its file. A mark read from the wrong base is wrong on every site
+#      and looks right, so each wrong base has a case that goes red. The
+#      question beside it still recommends neither option and keeps every site.
 #
 # NOT PINNED: the number of kinds. A count here would be a second statement of
 # the list.
@@ -548,18 +554,20 @@ section "5. The controller's instruction check, run against planted fixes"
 # this section runs. Written once; the extractor and its FATAL both read it.
 INSTRUCTION_CHECK_HEAD="# Did the words this fix removed include a code span? Then the sentence carried an instruction."
 
-# extract_step1_block <file> <head> — the body of the ```bash block in Step 1
-# whose first line is <head>, fences excluded. It stops at Step 2, so a
-# controller check that moved past the breaker's spawn is not found.
-extract_step1_block() {
-    awk -v head="$2" '
-        /^### Step 2\./ { exit }
+# extract_step_block <file> <n> <head> — the body of the ```bash block in Step
+# <n> whose first line is <head>, fences excluded. It stops at the next
+# heading, so a Step 1 check that moved past the breaker's spawn is not found.
+extract_step_block() {
+    awk -v start="### Step $2." -v head="$3" '
+        !instep { if (index($0, start) == 1) instep = 1; next }
+        !infence && /^###? / { exit }
         /^```bash$/ { infence = 1; first = 1; next }
         infence && first { first = 0; if ($(0) == head) { taking = 1; print; next } }
         infence && /^```$/ { if (taking) exit; infence = 0; next }
         taking { print }
     ' "$1"
 }
+extract_step1_block() { extract_step_block "$1" 1 "$2"; }
 
 check_block="$(extract_step1_block "$fix_findings_skill" "$INSTRUCTION_CHECK_HEAD")"
 [ -n "$check_block" ] || fatal "no \`\`\`bash block starting '$INSTRUCTION_CHECK_HEAD' found in $fix_findings_skill — the controller's instruction check is shaped differently than expected; report this rather than editing the subject file to fit."
@@ -950,6 +958,112 @@ BRIEF_LEAD=1
 brief_item_has 6 "item 6 commits through the hooks, and a refused commit is reported blocked" \
     "\`--no-verify\`" "\`blocked\`"
 BRIEF_LEAD=
+
+# ============================================================================
+section "9. Step 3's sibling count and marks, as written, under bash and zsh (#856)"
+# ============================================================================
+
+# SIBLING_HEAD is the first line of the fenced block this section runs.
+SIBLING_HEAD="# How many sibling sites, and which are in files this branch changed?"
+sibling_block="$(extract_step_block "$fix_findings_skill" 3 "$SIBLING_HEAD")"
+[ -n "$sibling_block" ] || fatal "no \`\`\`bash block starting '$SIBLING_HEAD' found in Step 3 of $fix_findings_skill"
+sibling_sc_ph="SC=\"<this skill's directory>/references/sidecar.sh\""
+sibling_base_ph='BASE_BRANCH="<sibling slice branch for a stacked PR, else empty>"'
+sibling_sites_ph="<every \`sibling:\` line this run's fixers reported, copied, one per line>"
+for placeholder in "$sibling_sc_ph" "$sibling_base_ph" "$sibling_sites_ph"; do
+    grep -qF -- "$placeholder" <<< "$sibling_block" || fatal "the sibling block no longer binds its input as: $placeholder"
+done
+
+# The fixture. origin/main holds every file. slice-1 changes one; feature, cut
+# from slice-1, changes more; a fix commit on feature is the first to touch one
+# file, and a second fix is reverted. Then main moves on. src/i.ts is changed
+# and src/[id].ts is not, so a path read as a glob marks the wrong one.
+sib="$fixture/sibling"
+git init -q --bare -b main "$sib.git"
+git clone -q "$sib.git" "$sib" 2>/dev/null
+git -C "$sib" switch -q -c main 2>/dev/null || true
+mkdir -p "$sib/src"
+# sib_change <message> <file>... — one commit that changes each file.
+sib_change() {
+    local msg="$1" f
+    shift
+    for f in "$@"; do printf '%s\n' "$msg" >> "$sib/$f"; git -C "$sib" add -- "$f"; done
+    git -C "$sib" commit -q -m "$msg"
+}
+sib_change base src/old.ts src/landed.ts src/stacked.ts "src/two words.ts" src/café.ts src/i.ts "src/[id].ts" src/fixer.ts src/reverted.ts
+git -C "$sib" push -q origin main 2>/dev/null
+git -C "$sib" remote set-head origin main >/dev/null
+git -C "$sib" switch -q -c slice-1
+sib_change "slice 1" src/stacked.ts
+git -C "$sib" switch -q -c feature
+sib_change "the branch's own work" "src/two words.ts" src/café.ts src/i.ts
+sib_change "a fix" src/fixer.ts
+sib_change "a fix that reached outside" src/reverted.ts
+git -C "$sib" revert --no-edit HEAD >/dev/null
+git -C "$sib" switch -q main
+sib_change "landed on main since" src/landed.ts
+git -C "$sib" push -q origin main 2>/dev/null
+git -C "$sib" switch -q feature
+
+# run_siblings <shell> <BASE_BRANCH value> <sites> [dir] — the real block with
+# its placeholders bound. Prints both streams, then "exit=<n>".
+run_siblings() {
+    local sh="$1" script rc=0
+    script="${sibling_block/"$sibling_sc_ph"/SC=$(sq "$repo_root/fix-findings/references/sidecar.sh")}"
+    script="${script/"$sibling_base_ph"/BASE_BRANCH=$2}"
+    script="${script/"$sibling_sites_ph"/$3}"
+    if [ "$sh" = zsh ]; then set -- "$1" "$2" "$3" "${4:-$sib}" zsh -f -c; else set -- "$1" "$2" "$3" "${4:-$sib}" "$sh" -c; fi
+    (cd "$4" && shift 4 && env -u BASE_REF -u BASE_BRANCH SKILL_KIT_SIDECAR_ROOT="$fixture/no-sidecars" "$@" "$script" 2>&1) || rc=$?
+    printf 'exit=%s\n' "$rc"
+}
+
+# sibling_mark <label> <output> <site> <mark> — that site's line carries that mark.
+sibling_mark() {
+    if grep -qxF -- "  sibling: $3 ($4)" <<< "$2"; then ok "$1"; else bad "$1" "wanted [$3 ($4)] in: $2"; fi
+}
+
+sib_sites="  sibling: src/old.ts:1
+  sibling: src/landed.ts:1
+  sibling: src/stacked.ts:1
+  sibling: src/two words.ts:2
+  sibling: src/café.ts:2
+  sibling: src/[id].ts:1
+  sibling: src/fixer.ts:1
+  sibling: src/reverted.ts:1
+  sibling: src/gone.ts:9"
+for sh in "${shells[@]}"; do
+    n="${sh##*/}"
+    out="$(run_siblings "$sh" "" "$sib_sites")"
+    if grep -q '^sibling lines: 9, ' <<< "$out" && [ "$(grep -c '^  sibling: ' <<< "$out")" -eq 9 ] && grep -qxF 'exit=0' <<< "$out"; then
+        ok "$n: the count is printed and every site stays listed"
+    else
+        bad "$n: the count is printed and every site stays listed" "$out"
+    fi
+    sibling_mark "$n: a file the branch never changed is outside" "$out" src/old.ts:1 "outside branch"
+    sibling_mark "$n: a file changed only on the base since the branch began is outside" "$out" src/landed.ts:1 "outside branch"
+    sibling_mark "$n: with no stacked base, the sibling branch's file is in the branch" "$out" src/stacked.ts:1 "in branch"
+    sibling_mark "$n: a changed path with a space is in the branch" "$out" "src/two words.ts:2" "in branch"
+    sibling_mark "$n: a changed path that is not ASCII is in the branch" "$out" src/café.ts:2 "in branch"
+    sibling_mark "$n: a bracketed path is read as a name, not as a glob" "$out" "src/[id].ts:1" "outside branch"
+    sibling_mark "$n: a file only this run's fix touched is in the branch" "$out" src/fixer.ts:1 "in branch"
+    sibling_mark "$n: a file whose only change was reverted is outside" "$out" src/reverted.ts:1 "outside branch"
+    sibling_mark "$n: a path that is not a tracked file gets no mark" "$out" src/gone.ts:9 "no mark: not a tracked file"
+    out="$(run_siblings "$sh" slice-1 "$sib_sites" "$sib/src")"
+    sibling_mark "$n: stacked on slice-1, run from a subdirectory, slice-1's file is outside" "$out" src/stacked.ts:1 "outside branch"
+    sibling_mark "$n: stacked on slice-1, this branch's file is still in the branch" "$out" "src/two words.ts:2" "in branch"
+    out="$(run_siblings "$sh" no-such-branch "$sib_sites")"
+    if ! grep -qxF 'exit=0' <<< "$out" && ! grep -q '^  sibling: ' <<< "$out" && grep -q '^sibling marks aborted: ' <<< "$out"; then
+        ok "$n: a base that does not resolve stops the block, with no site marked"
+    else
+        bad "$n: a base that does not resolve stops the block, with no site marked" "$out"
+    fi
+done
+
+# The marks price the question; they do not answer it.
+sibling_prose="$(awk '/^\*\*When a fixer reports siblings/ { on = 1 } on && /^The archived SHA/ { exit } on { print }' "$fix_findings_skill" | tr '\n' ' ' | tr -s ' ')"
+for s in "Mark neither recommended" "The mark is information" "every site stays listed"; do
+    if grep -qF -- "$s" <<< "$sibling_prose"; then ok "Step 3's sibling question still says: $s"; else bad "Step 3's sibling question no longer says: $s"; fi
+done
 
 # ============================================================================
 

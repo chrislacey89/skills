@@ -117,7 +117,8 @@ human to dispose of findings, so there is no valid input. That holds for
 - **The sibling slice's branch, for a stacked PR**: the one `/pre-merge` put
   in its `BASE_BRANCH=` placeholders, or the one `/respond-to-review` Step 5
   reads from the PR's base branch. Step 1's fixup-target and fold-trial
-  blocks take it in theirs, so they measure from where the fold rebases.
+  blocks take it in theirs, so they measure from where the fold rebases, and
+  Step 3's sibling block takes it to find where this branch begins.
 
 If a number the human gave does not correspond to a finding, say which numbers
 exist and stop. Do not guess at intent, and do not silently fix the neighbors.
@@ -916,9 +917,9 @@ Finding 13 — fixed at 4f5a6b7, widened by human: src/api/limits.ts
            limit's check removed (control went red first: same file, deleted assertion → exit 1)
 ```
 
-**When a fixer reports siblings, show them under the finding and ask one
-question before the menu:** **add these sites to this round as their own
-findings**, or **leave them for the next review**. Mark neither recommended;
+**When a fixer reports siblings, show them under the finding, print the output
+of the block below, and ask one question before the menu:** **add these sites
+to this round as their own findings**, or **leave them for the next review**. Mark neither recommended;
 which sites join is the human's disposition. Only the `sibling:` lines a fixer
 reported enter the question. A breaker's side note, or a site you noticed
 yourself, is printed in the report and left for the re-review. Ask it before the removal below,
@@ -927,8 +928,49 @@ by a fresh fixer each, under the same cap: Steps 1 and 2 as written, one
 finding per site, under this run's id, then their blocks join this report,
 with item 5's full run made again after the last of them. The
 question is asked once in a run, so a sibling an added site's fixer reports is
-listed and left for the next review. Under § Unattended rounds it is not asked
-at all: every sibling is listed and left for the review.
+listed and left for the next review. Under § Unattended rounds the
+block is not run and the question is not asked: every sibling is listed and
+left for the review.
+
+```bash
+# How many sibling sites, and which are in files this branch changed?
+SC="<this skill's directory>/references/sidecar.sh"
+BASE_BRANCH="<sibling slice branch for a stacked PR, else empty>"   # the same branch the fixup-target block was given; an earlier block's shell variable does not reach this one
+{ SITES=$(cat); } <<'SITES_END'
+<every `sibling:` line this run's fixers reported, copied, one per line>
+SITES_END
+marks_abort() { echo "sibling marks aborted: ${1}" >&2; exit 1; }
+if [ -n "$BASE_BRANCH" ]; then
+  if git rev-parse --verify -q "origin/$BASE_BRANCH^{commit}" >/dev/null; then BASE_REF="origin/$BASE_BRANCH"
+  elif git rev-parse --verify -q "$BASE_BRANCH^{commit}" >/dev/null; then BASE_REF="$BASE_BRANCH"
+  else marks_abort "neither origin/$BASE_BRANCH nor $BASE_BRANCH resolves"; fi
+else
+  BASE_REF="$(bash "$SC" base-ref)" || marks_abort "sidecar.sh base-ref failed"
+fi
+FORK_POINT=$(git merge-base "$BASE_REF" HEAD) || marks_abort "no merge base with $BASE_REF"
+echo "sibling lines: $(printf '%s\n' "$SITES" | grep -c .), marked against the branch's start from $BASE_REF"
+echo "in branch: the file differs from that start, this run's own fix commits included"
+while read -r SITE; do
+  SITE="${SITE#sibling: }"
+  [ -n "$SITE" ] || continue
+  SPEC=":(top,literal)${SITE%:*}"   # the path without its line number, read as a name and not as a glob
+  if git ls-files --error-unmatch -- "$SPEC" >/dev/null 2>&1; then
+    git diff --quiet --no-ext-diff --no-relative "$FORK_POINT" HEAD -- "$SPEC"
+    case $? in
+      0) MARK="outside branch" ;;
+      1) MARK="in branch" ;;
+      *) marks_abort "git diff failed on $SITE" ;;
+    esac
+  else MARK="no mark: not a tracked file"; fi
+  echo "  sibling: $SITE ($MARK)"
+done <<SITES_LIST
+$SITES
+SITES_LIST
+```
+
+The mark is information: every site stays listed, and no mark makes either
+option the recommended one. It is about the file, not the listed line. If the
+block aborts, relay its line and ask the question with the sites unmarked.
 
 The archived SHA is on the breaker's line because it is the one thing that says
 what the verdict is *about*. By the time the round's report prints, `HEAD` has
