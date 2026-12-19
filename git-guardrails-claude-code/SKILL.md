@@ -84,6 +84,14 @@ The check also fails open when `gh` or `jq` is absent, when the API call fails, 
 
 It inherits the design limit recorded above for the git rules, and for the same reason: the command is read as tokens and never evaluated, so a merge assembled at run time — `$CMD`, `gh${IFS}pr${IFS}merge`, a subcommand produced by command substitution — is invisible to it. chrislacey89/skills#334 carries that limit for both halves.
 
+### Noted, never refused
+
+A push is the last command this guard sees on a forge `gh` cannot read, so a push of the checked-out branch whose head has moved past the review stamp gets a note. The push still runs: the hook exits 0 and prints the note as `additionalContext`, which the [hooks reference](https://code.claude.com/docs/en/hooks) says is added to Claude's context. The note gives the number of unreviewed commits, names the stamped commit, and says to re-run `/pre-merge`.
+
+It reads local records only: the `.claude/.review-stamped` flag `/pre-merge` writes beside its stamp, the branch's commits, and the fix-run records. It does not count a `/fix-findings` commit (by its `Fix-Findings-Run:` line, or by `sidecar.sh fixrun list` on the `sidecar` backend), a commit whose message is `git revert`'s for one of those fixes, a commit that touches only `docs/solutions/` or the root `UBIQUITOUS_LANGUAGE.md`, or a merge and the commits it brings in. It also cannot count a commit made earlier in the same command, as in `git commit ... && git push`, because the hook runs before that commit exists.
+
+It is silent when there is no flag (no review yet, or a `stamp release`), when the flag names another branch or a commit that `HEAD` does not descend from, when `sidecar.sh` is not installed beside the hook, and when any read fails. It is also silent unless `git push` opens its command and either names no refspec or names one that sends the checked-out branch to its own name; tags alone, a dry run, an option it does not know, and any push after a `cd` or a `git switch`, `checkout`, `reset` or `rebase` in the same command get no note. Quotes are stripped and nothing is evaluated here either, so `echo "x; git push"` can produce a note with no push behind it, `git push origin "$(cat ref)"` is read as naming no refspec, and a branch changed by another tool in the same command (`gh pr checkout 5 && git push`) is not seen.
+
 ## What Stays Allowed
 
 - `git push origin feature/my-branch`

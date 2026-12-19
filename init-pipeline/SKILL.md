@@ -179,7 +179,9 @@ that resolves inside `$CLAUDE_PROJECT_DIR`, is not ignored by git in the project
 all writable while the lock is armed, and leaves the model free to invoke
 `/fix-findings` itself (it is model-invocable and its load-time marker opens the
 lock), which is why the refusal sends it to the human for the numbers. Install it as a stop on the *default*
-post-review edit, not as an enclosure around the branch.
+post-review edit, not as an enclosure around the branch;
+`/git-guardrails-claude-code`'s guard notes a push whose head is past the stamp,
+and does not refuse it.
 
 **What the clause does not cover, in the matcher's terms rather than a file's
 role.** It reuses the `IMPL_PATTERNS` list and the `*test*` / `*spec*` /

@@ -2,7 +2,8 @@
 # block-dangerous-git.sh — PreToolUse hook that refuses destructive git commands.
 #
 # Reads a Bash tool call as JSON on stdin. Exits 2 with a message on stderr to
-# block; exits 0 to allow. Anything that is not recognizably a dangerous git
+# block; exits 0 to allow. An allowed push can also print a note as JSON on
+# stdout (see push_note). Anything that is not recognizably a dangerous git
 # invocation is allowed, including malformed input — this runs on every single
 # Bash call, so failing loudly on surprise input would break the session rather
 # than the command.
@@ -46,6 +47,9 @@ fi
 [ -n "$COMMAND" ] || exit 0
 
 REASON=""
+PUSHES=""     # operands of each push the note may be about, one push per line
+PUSH_PLAIN=0  # whether the git token being inspected opens a plain `git push`
+MOVED=0       # whether an earlier command may have changed directory or branch
 
 # has <haystack> <needle> — membership test over a space-delimited, space-padded
 # list. Used instead of arrays so the lists can cross function boundaries in the
@@ -243,6 +247,8 @@ inspect_git() {
         operands="$operands$tok "
     done
 
+    case "$subcommand" in switch|checkout|reset|rebase) MOVED=1 ;; esac
+
     case "$subcommand" in
         push)
             # --force-with-lease is the safer force push, but it still rewrites
@@ -272,6 +278,15 @@ inspect_git() {
                 REASON="remote branch delete via :ref refspec — deletes a ref on the remote"
                 return 1
             fi
+            # Only flags that leave what is pushed, and where, alone.
+            [ "$PUSH_PLAIN" -eq 1 ] || return 0
+            for tok in $flags; do
+                case "$tok" in
+                    -u|-q|-v|--set-upstream|--quiet|--verbose|--progress|--porcelain|--no-verify|--follow-tags) ;;
+                    *) return 0 ;;
+                esac
+            done
+            PUSHES="$PUSHES${PUSHES:+$'\n'}$operands"
             ;;
         reset)
             # --soft, --mixed, and --keep all leave the working tree intact.
@@ -700,6 +715,72 @@ Re-review the delta with /pre-merge, which re-stamps at the new head — or, to 
     return 1
 }
 
+# push_note — the note for an allowed push whose head is past the review stamp,
+# or nothing (chrislacey89/skills#863). Local records only, and silent on any
+# failed read. It runs in a command substitution, so nothing here can change the
+# hook's exit status.
+push_note() {
+    local top flag branch head shas sha fixes undone fixed="" count=0 line ref n sent=0
+    local sidecar; sidecar="$(dirname "$0")/sidecar.sh"
+    # With these set, git and sidecar.sh can be reading different repositories.
+    [ -z "${GIT_DIR:-}${GIT_WORK_TREE:-}" ] || return 0
+    # A partial clone must not fetch to answer this. An older git ignores the
+    # first variable, so the second refuses it every transport
+    # (https://git-scm.com/docs/git#Documentation/git.txt-GITALLOWPROTOCOL).
+    export GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none
+
+    top=$(git rev-parse --show-toplevel) || return 0
+    # The folder /pre-merge writes the flag in and the classification hook reads.
+    flag="${CLAUDE_PROJECT_DIR:-$top}/.claude/.review-stamped"
+    [ -f "$flag" ] || return 0
+    branch=$(git branch --show-current)
+    [ -n "$branch" ] || return 0
+    [ "$(sed -n 's/^branch=//p' "$flag")" = "$branch" ] || return 0
+    head=$(sed -n 's/^head=//p' "$flag")
+    [[ "$head" =~ ^[0-9a-f]{40}$ ]] || return 0
+    git merge-base --is-ancestor "$head" HEAD || return 0
+
+    # No refspec after the remote, or one that sends this branch to its own name.
+    while IFS= read -r line; do
+        n=0
+        for ref in $line; do
+            case "$ref" in *[\<\>]*) continue ;; esac  # a redirection
+            n=$((n + 1))
+            [ "$n" -gt 1 ] || continue
+            case "${ref#HEAD:}" in HEAD|"$branch"|"refs/heads/$branch"|"$branch:$branch"|"$branch:refs/heads/$branch") sent=1 ;; esac
+        done
+        [ "$n" -gt 1 ] || sent=1
+    done <<EOF
+$PUSHES
+EOF
+    [ "$sent" -eq 1 ] || return 0
+
+    # Left out: merges and what they bring in (first parent only), /closeout
+    # Step 2's docs-only lesson entry, and fix commits, by their trailer or, on
+    # the sidecar backend, by their record. Without a backend answer a fix round
+    # cannot be told from an unreviewed edit. A revert of one of those fixes is left
+    # out too: /fix-findings reverts a fix it blocks, with no mark of its own.
+    shas=$(git rev-list --first-parent --no-merges \
+        --basic-regexp --invert-grep --grep='^Fix-Findings-Run: ' "$head..HEAD" \
+        -- ':(top)' ':(top,exclude)docs/solutions/' ':(top,exclude)UBIQUITOUS_LANGUAGE.md') || return 0
+    [ -n "$shas" ] || return 0
+    case "$(bash "$sidecar" backend stamp </dev/null)" in
+        github) ;;
+        sidecar) fixed=$(bash "$sidecar" fixrun list "$branch" --range "$head..HEAD" </dev/null) || return 0 ;;
+        *) return 0 ;;
+    esac
+    fixes=$(git rev-list --first-parent --basic-regexp --grep='^Fix-Findings-Run: ' "$head..HEAD") || return 0
+    fixes="$fixes"$'\n'"$(printf '%s\n' "$fixed" | sed 's/ .*//')"
+    for sha in $shas; do
+        case $'\n'"$fixed" in *$'\n'"$sha "*) continue ;; esac
+        undone=$(git log -1 --format=%B "$sha" | sed -n 's/^This reverts commit \([0-9a-f]\{40\}\).*/\1/p')
+        case $'\n'"$fixes"$'\n' in *$'\n'"${undone:-none}"$'\n'*) continue ;; esac
+        count=$((count + 1))
+    done
+    [ "$count" -gt 0 ] || return 0
+    printf '%s' "Not a refusal: the push of $branch is allowed. $count commit(s) on it landed after $head, the commit /pre-merge stamped as reviewed, so no review has read them. Re-run /pre-merge to review them and stamp the new head."
+}
+
 # Quotes and backslashes are removed rather than honored, so a wrapped
 # invocation like `bash -c "git push -f"` still tokenizes into inspectable
 # words. Removed, not replaced with a space: the shell joins `g''it` and
@@ -778,8 +859,14 @@ while IFS= read -r segment; do
         # A git token is inspected wherever it appears, not only in first
         # position, so `sudo git push -f` and `xargs git push -f` are covered.
         case "${tokens[$index]}" in
+            cd|pushd) MOVED=1 ;;
             git|*/git)
                 REASON=""
+                PUSH_PLAIN=0
+                if [ "$index" -eq 0 ] && [ "${tokens[1]:-}" = push ] \
+                    && [ -z "$heredoc_delim" ] && [ "$MOVED" -eq 0 ]; then
+                    PUSH_PLAIN=1
+                fi
                 if ! inspect_git "${tokens[@]:$((index + 1))}"; then
                     # Still refused inside a heredoc body, which can be code,
                     # but the refusal says so: when the body is text, the one
@@ -824,5 +911,15 @@ while IFS= read -r segment; do
 done <<EOF
 $normalized
 EOF
+
+# Every segment passed, so no refusal can follow this line of output.
+# additionalContext reaches Claude: https://code.claude.com/docs/en/hooks
+if [ -n "$PUSHES" ]; then
+    note=$(push_note 2>/dev/null) || note=""
+    if [ -n "$note" ] && note=$(jq -nc --arg n "$note" \
+        '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $n}}' 2>/dev/null); then
+        printf '%s\n' "$note"
+    fi
+fi
 
 exit 0
