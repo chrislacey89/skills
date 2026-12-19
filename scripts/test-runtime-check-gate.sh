@@ -17,7 +17,9 @@
 #      and says an undeclared or `none` field keeps today's behavior.
 #   2. Tier 2.5 runs it again and stops on failure rather than noting a skip.
 #   3. Step 0 never runs it: every Step 0 mention points at Step 4.
-#   4. /init-pipeline's verify question asks for it.
+#   4. /init-pipeline's verify question asks for it, and asks that the stack
+#      run this worktree's source: one that answers can still be running another
+#      checkout's (#862).
 #   5. The field /execute reads is one sidecar.sh writes: `runtime_check` is in
 #      VERIFY_FIELD_NAMES, the one list `config set`, `profile`, and the
 #      `unasked=` line read.
@@ -76,6 +78,8 @@ ok "$n Step 0 mention(s) read, each checked above"
 
 section "/init-pipeline asks for it"
 if grep -qF '**`runtime_check`**' init-pipeline/SKILL.md; then ok "/init-pipeline's verify question names runtime_check"; else bad "/init-pipeline's verify question names runtime_check"; fi
+question="$(sed -n 's/^\*\*`runtime_check`\*\*.*Ask it this way: "\([^"]*\)".*/\1/p' init-pipeline/SKILL.md)"
+has "the question asks that the stack run this worktree's source" "any source that stack runs is that worktree's" "$question"
 
 section "the field is one sidecar.sh writes (stream 1 adds it)"
 names="$(sed -n 's/^VERIFY_FIELD_NAMES=(\(.*\))$/\1/p' init-pipeline/scripts/sidecar.sh)"
