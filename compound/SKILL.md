@@ -32,7 +32,9 @@ The return leg is not decoration. Committing onto the branch moves the head past
 
 **Fallback — capture post-merge.** Some lessons only surface during or after the merge: integration surprises, QA findings, behavior seen once it ships. For those, run `/compound` after `/closeout` has merged. This is the fallback path, not the default.
 
-Either way, `/compound` never performs the merge or worktree teardown itself — that is `/closeout` — and never writes the review-currency stamp, which is `/pre-merge`'s alone. Capturing in-PR means committing onto the open PR branch and handing back for the review that covers it; it does not mean merging.
+**No PR — capture in the sidecar.** A lesson that surfaced with no PR (a prototype verdict, a research close) is written through Phase 5's sidecar branch, with `paths` as `[]` when nothing fits and Phase 4's one-line note on which mechanism came closest and what blocked it when that mechanism has no branch to ride; on the `in-tree` write target, or when Phase 5 falls back in-tree because no sidecar exists, it waits for a PR or the post-merge route.
+
+On every route, `/compound` never performs the merge or worktree teardown itself — that is `/closeout` — and never writes the review-currency stamp, which is `/pre-merge`'s alone. Capturing in-PR means committing onto the open PR branch and handing back for the review that covers it; it does not mean merging.
 
 Do not use it for trivial edits or for lessons that belong entirely in a higher-fidelity artifact like a test, linter rule, or code comment without any durable project-level learning. Whether in-PR or post-merge, the "When NOT to Use" guard below still applies — most PRs carry no durable lesson, and there is no standing per-PR `docs/solutions/` slot to fill.
 
@@ -44,6 +46,7 @@ Without this step, you've done traditional engineering with AI assistance. The f
 
 - When a feature's PR is ready and it taught a durable lesson — capture it onto the PR before merge (the happy path)
 - After shipping, when a lesson only became clear during or after the merge (the post-merge fallback)
+- When a lesson surfaced with no PR (planning, a prototype verdict, a research close) — the sidecar branch records it when the project has one
 - After fixing a tricky bug where the root cause was non-obvious
 - After a QA cycle revealed issues that could have been caught earlier
 - After making an architectural decision with significant tradeoffs
