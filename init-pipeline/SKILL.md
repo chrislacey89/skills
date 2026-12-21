@@ -249,6 +249,8 @@ ls biome.json biome.jsonc .prettierrc .prettierrc.* prettier.config.* .eslintrc*
 ls lefthook.yml .husky 2>/dev/null
 ```
 
+On Path A, when detection finds no lockfile and the repo has no `package.json`, say so and offer **decide later** first, before the questions below. On that answer, invoke nothing in this section, report that `/setup-pre-commit` is the step to run once `/shape` has picked a stack, and count the two pre-commit items under Verification as that step's, not this run's.
+
 **Present findings to the user and ask for confirmation:**
 
 - If a formatter/linter is detected → "Found [tool]. I'll use it for pre-commit hooks."
@@ -279,6 +281,8 @@ For npm or yarn, skip this step — `only-allow` is only needed when enforcing p
 **Gated by § 2's rule for the rest of the run, per path — read it before asking anything here.**
 
 Ask the user: "Do you want a quality gate hook that runs feedback loops during editing? This catches issues while Claude works, not just at commit time."
+
+With no `package.json`, say in that same question that the gate has no loops to run, and recommend **no**: it can be added later through `.claude/settings.json`, as this section describes.
 
 On Path D, once the user has answered — yes or no — rewrite Path B's line above `IMPL_PATTERNS` in the hook to this exact line, so the next hand-run no longer matches it and does not ask again: `# Path B: IMPL_PATTERNS is the default list; § 5 was offered at a later hand-run.` Change that one comment line only; the array and every other clause stay byte-identical, and a Path C re-scaffold carries the rewritten line over with the array like any other provenance comment.
 
@@ -537,7 +541,7 @@ bash "$SC" config set verify.<key> "<command the user confirmed>"
 bash "$SC" config set verify.<key> ""   # the repo has none
 ```
 
-**`runtime_check`** has no detected default. Ask it this way: "Which command, run from a worktree, exits 0 only when that worktree's own running stack (database, dev server, containers) answers? Answer none if this repo runs no stack." The command reports state; it must not start or stop anything. `/execute` runs it before Step 4's full test run and again at its runtime tier, so a slice is not reported verified against another worktree's stack. The pack cannot tell whether a command checks the right stack; that is the command's job. Worktrunk's [Database per worktree](https://worktrunk.dev/tips-patterns/#database-per-worktree) recipe is one way a repo gives each worktree its own stack.
+**`runtime_check`** has no detected default. Ask it this way: "Which command, run from a worktree, exits 0 only when that worktree's own running stack (database, dev server, containers) answers, and any source that stack runs is that worktree's? For example, if a runtime loads its source from one fixed folder, the command asks it which folder and fails on another checkout's. Answer none if this repo runs no stack." The command reports state; it must not start or stop anything. `/execute` runs it before Step 4's full test run and again at its runtime tier, so a slice is not reported verified against another worktree's stack. The pack cannot tell whether a command checks the right stack; that is the command's job. Worktrunk's [Database per worktree](https://worktrunk.dev/tips-patterns/#database-per-worktree) recipe is one way a repo gives each worktree its own stack.
 
 `""` declares none, which `profile` renders as `none`, while a key never written stays under `Not declared`. On a sidecar `init` wrote before this question existed (schema 1), the first of these writes moves the sidecar to schema 2 in the same commit and drops the empty values that `init` stubbed, so keys not yet answered still read as unasked. `config set` refuses a value that spans lines. Relay a refusal as printed and ask again.
 
@@ -602,7 +606,7 @@ Before considering setup complete, check — against the sections § 2's per-pat
 ## Handoff
 
 - **Expected input:** any project that will use `/execute`
-- **Produces:** complete enforcement infrastructure — Claude Code hooks, git guardrails, pre-commit hooks using detected or user-confirmed tools — and, on Path A or Path D, the project's sidecar with its `mode` and `solutions` target
+- **Produces:** complete enforcement infrastructure — Claude Code hooks, git guardrails, pre-commit hooks using detected or user-confirmed tools (unless the user chose **decide later** in § 4) — and, on Path A or Path D, the project's sidecar with its `mode` and `solutions` target
 - **Auto-invoked by:** `/execute` Step 0 when `.claude/hooks/enforce-classification.sh` is missing, or when it exists but does not read every term in that gate's `GATE_TERMS` or carry every sentinel in its `GATE_SENTINELS` — an install that predates a path or a sentinel the hook now carries, re-scaffolded per § 2 Path C
 - **Invokes:** `/git-guardrails-claude-code` (project scope), `/setup-pre-commit`
 - **Supports downstream:** `/research`, `/compound`, and `/excavate` (they read the sidecar § 8 creates; `/lfg` stops on a miss before its AFK phase), `/tdd` (marker creation), `/execute` (marker cleanup); reserves `.claude/.ralph-checked` for `/setup-ralph-loop`, which creates the marker itself (auto-invoked by `/execute` for multi-slice work, or run manually); reserves `.claude/.review-stamped` and `.claude/.fix-findings-active` for the post-review edit lock, written by `/pre-merge` Phase 4 and `/fix-findings` respectively
