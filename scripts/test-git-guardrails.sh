@@ -1277,6 +1277,199 @@ echo '# older refusal set' >> "$chk_proj/.claude/hooks/block-dangerous-git.sh"
 assert_eq guard-stale "$(run_chk "$chk_proj")" 'a matching sidecar.sh beside a guard script that differs from the bundled one is reported stale'
 assert_eq 'stale: block-dangerous-git.sh' "$(cat "$sc_tmp/chk.err")" '…naming block-dangerous-git.sh on stderr'
 
+# -----------------------------------------------------------------------------
+
+section "an allowed push past the review stamp carries a note (#863)"
+
+# The note is hook output, a checkable claim about a JSON shape, and it is worth
+# having only while it stays quiet on pushes it has no business with. Real
+# repositories, a flag in the format /pre-merge writes, and a real sidecar on
+# both backends. The hook runs under /bin/bash, which is 3.2 on macOS.
+
+# run_push <hook-dir> <dir> <command> [VAR=value ...]: exit status on stdout;
+# the hook's stdout is kept in $sc_tmp/out and its stderr in $sc_tmp/stderr.
+run_push() {
+    local hd="$1" proj="$2" cmd="$3"; shift 3
+    (cd "$proj" && jq -nc --arg c "$cmd" '{tool_input: {command: $c}}' \
+        | env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u CLAUDE_PROJECT_DIR PATH="$sc_gh_dir:$PATH" "$@" \
+            /bin/bash "$hd/block-dangerous-git.sh" >"$sc_tmp/out" 2>"$sc_tmp/stderr")
+    printf '%s' "$?"
+}
+# note_of: the note's count and the commit it names, when stdout is exactly one
+# object of the documented shape; `quiet` for no bytes at all; else the bytes.
+note_of() {
+    [[ -s "$sc_tmp/out" ]] || { printf 'quiet'; return; }
+    jq -rse 'if length == 1 and (.[0] | keys) == ["hookSpecificOutput"]
+             and (.[0].hookSpecificOutput | keys) == ["additionalContext", "hookEventName"]
+             and .[0].hookSpecificOutput.hookEventName == "PreToolUse"
+             then .[0].hookSpecificOutput.additionalContext
+                  | capture("(?<n>[0-9]+) commit.*landed after (?<h>[0-9a-f]{40}).*Re-run /pre-merge")
+                  | "\(.n) \(.h)"
+             else error("shape") end' "$sc_tmp/out" 2>/dev/null || cat "$sc_tmp/out"
+}
+# assert_push <expected> <dir> <command> <label> [VAR=value ...]: <expected> is
+# note_of's answer. Every row also asserts exit 0 and an empty stderr.
+assert_push() {
+    local expected="$1" proj="$2" cmd="$3" label="$4" rc; shift 4
+    rc="$(run_push "${push_hooks:-$hook_dir}" "$proj" "$cmd" "$@")"
+    assert_eq "0 $expected" "$rc $(note_of)$(cat "$sc_tmp/stderr")" "$label"
+}
+# push_commit <dir> <path> <message>: one commit that changes one file.
+push_commit() {
+    mkdir -p "$(dirname "$1/$2")"
+    printf '%s\n' "$3" >> "$1/$2"
+    { fgit -C "$1" add -f "$2" && fgit -C "$1" commit -q -m "$3"; } || fatal "fixture commit failed in $1"
+}
+# write_flag <project-dir> <head> <branch>: the flag as /pre-merge writes it.
+write_flag() {
+    mkdir -p "$1/.claude"
+    printf 'by=%s\nat=%s\nhead=%s\nbranch=%s\n' sess 2026-01-01T00:00:00Z "$2" "$3" > "$1/.claude/.review-stamped"
+}
+# mk_push_project <dir> <mode>: mk_sidecar_project stamped on feature/x, with
+# one unreviewed commit after the stamp.
+mk_push_project() {
+    mk_sidecar_project "$1" "$2"
+    fgit -C "$1" branch -q -M trunk
+    fgit -C "$1" switch -q -c feature/x
+    write_flag "$1" "$(fgit -C "$1" rev-parse HEAD)" feature/x
+    push_commit "$1" src/app.ts 'an edit after the review'
+}
+
+pg="$sc_tmp/push-owned"
+mk_push_project "$pg" owned
+pg_head="$(fgit -C "$pg" rev-parse HEAD~1)"
+for cmd in 'git push' 'git push origin 2>&1 | tail -3' 'git push -u origin HEAD' 'git push origin feature/x' \
+    'git push origin HEAD:refs/heads/feature/x' 'git push origin feature/x:refs/heads/feature/x' 'git status && git push' 'git push || git push -u origin HEAD' \
+    $'git commit -m "$(cat <<\'EOF\'\ntext\nEOF\n)" && git push'; do
+    assert_push "1 $pg_head" "$pg" "$cmd" "noted once: ${cmd//$'\n'/\\n}"
+done
+assert_push "1 $pg_head" "$pg" 'echo "x; git push"' 'quoted text after a separator is noted too (accepted: it refuses nothing)'
+# shellcheck disable=SC2016  # the unexpanded $BRANCH IS the test data
+for cmd in 'git push origin trunk' 'git push origin HEAD:refs/heads/other' 'git push origin trunk:feature/x' \
+    'git push --tags' 'git push origin v1.0' 'git push --dry-run' 'git push -o ci.skip origin' \
+    'git push origin $BRANCH' "git -C $owned push" "git --git-dir=$owned/.git push" "cd $owned && git push" \
+    'pushd src && git push' 'git checkout trunk && git push' 'git switch trunk; git push' \
+    'git reset --soft HEAD~1 && git push' 'git rebase trunk && git push' 'echo git push' \
+    'git commit -m "then git push"' $'cat <<EOF > notes\ntext\ngit push\nEOF'; do
+    assert_push quiet "$pg" "$cmd" "quiet: ${cmd//$'\n'/\\n}"
+done
+assert_eq 2 "$(run_push "$hook_dir" "$pg" 'git push && git push --force')" 'a later refused segment still exits 2'
+assert_eq quiet "$(note_of)" '…with nothing on stdout'
+
+assert_push quiet "$pg" 'git push' 'an inherited GIT_DIR: quiet' GIT_DIR="$pg/.git"
+
+# The flag, read from $CLAUDE_PROJECT_DIR, else this checkout's top level.
+assert_push "1 $pg_head" "$pg/src" 'git push' 'from a subdirectory the top level is read'
+assert_push quiet "$pg" 'git push' 'CLAUDE_PROJECT_DIR names the folder when it is set' CLAUDE_PROJECT_DIR="$owned"
+wt="$sc_tmp/push-wt"
+fgit -C "$pg" worktree add -q -b feature/wt "$wt"
+assert_push quiet "$wt" 'git push' "a worktree does not read the main checkout's flag"
+write_flag "$wt" "$pg_head" feature/wt
+assert_push "1 $pg_head" "$wt" 'git push' '…and reads its own'
+while IFS='|' read -r label text; do
+    printf '%b' "$text" > "$pg/.claude/.review-stamped"
+    assert_push quiet "$pg" 'git push' "$label: quiet"
+done <<FLAGS
+a flag for another branch|head=$pg_head\\nbranch=trunk\\n
+a flag with no branch= line|head=$pg_head\\n
+a flag with no head= line|branch=feature/x\\n
+a flag with a short head= value|head=${pg_head:0:12}\\nbranch=feature/x\\n
+a head= this repository does not have|head=$sc_head\\nbranch=feature/x\\n
+a head= equal to HEAD|head=$(fgit -C "$pg" rev-parse HEAD)\\nbranch=feature/x\\n
+FLAGS
+rm "$pg/.claude/.review-stamped"
+assert_push quiet "$pg" 'git push' 'no flag (never reviewed, or released): quiet'
+fgit -C "$pg" switch -q -c beside "$pg_head"
+push_commit "$pg" src/side.ts 'a commit beside the branch'
+write_flag "$pg" "$(fgit -C "$pg" rev-parse HEAD)" feature/x
+fgit -C "$pg" switch -q feature/x
+assert_push quiet "$pg" 'git push' 'a head= that is not an ancestor of HEAD: quiet'
+write_flag "$pg" "$pg_head" ""
+fgit -C "$pg" switch -q --detach
+assert_push quiet "$pg" 'git push' 'a detached HEAD: quiet'
+
+# What is not counted on the github backend.
+fgit -C "$pg" switch -q -c counts "$pg_head"
+write_flag "$pg" "$pg_head" counts
+push_commit "$pg" src/app.ts $'fix: finding 1\n\nFix-Findings-Run: 20260101T000000Z'
+assert_push quiet "$pg" 'git push' 'github: a fix-run commit is not counted'
+fgit -C "$pg" revert --no-edit HEAD >/dev/null || fatal "fixture revert failed in $pg"
+assert_push quiet "$pg" 'git push' '…nor the revert of one the round blocked'
+push_commit "$pg" docs/solutions/a/b.md 'docs: compound an entry'
+push_commit "$pg" UBIQUITOUS_LANGUAGE.md 'docs: compound a term'
+assert_push quiet "$pg" 'git push' '…nor a docs-only entry'
+fgit -C "$pg" switch -q trunk
+push_commit "$pg" base.ts 'a commit on the base'
+fgit -C "$pg" switch -q counts
+fgit -C "$pg" merge -q --no-ff -m 'merge the base' trunk
+assert_push quiet "$pg" 'git push' '…nor a merge of the base, with the commits it brings'
+printf 'x\n' >> "$pg/docs/solutions/a/b.md"
+fgit -C "$pg" add docs
+push_commit "$pg" src/app.ts 'docs: compound an entry that also ships code'
+push_commit "$pg" src/app.ts 'mentions Fix-Findings-Run: 20260101T000000Z mid-line'
+assert_push "2 $pg_head" "$pg" 'git push' 'an entry that also ships code is counted, and so is a mid-line mention'
+push_commit "$pg" src/app.ts $'Revert "reviewed work"\n\nThis reverts commit '"$pg_head."
+assert_push "3 $pg_head" "$pg" 'git push' 'a revert of a commit the review read is counted'
+
+# A revert is left out only when what it undoes is a fix commit itself.
+fgit -C "$pg" switch -q -c reverts "$pg_head"
+write_flag "$pg" "$pg_head" reverts
+push_commit "$pg" src/app.ts $'fix: finding 2\n\nFix-Findings-Run: 20260101T000000Z'
+{ fgit -C "$pg" revert --no-edit HEAD && fgit -C "$pg" revert --no-edit HEAD; } >/dev/null || fatal "fixture revert failed in $pg"
+assert_push "1 $pg_head" "$pg" 'git push' 'bringing a reverted fix back by hand is counted'
+fgit -C "$pg" merge -q --no-ff -m 'merge the base' trunk
+fgit -C "$pg" revert --no-edit trunk >/dev/null || fatal "fixture revert failed in $pg"
+assert_push "2 $pg_head" "$pg" 'git push' '…and so is a revert of a commit the base merge brought in'
+
+# The sidecar backend records fix commits in the sidecar.
+ps="$sc_tmp/push-guest"
+mk_push_project "$ps" guest
+ps_head="$(fgit -C "$ps" rev-parse HEAD~1)"
+assert_push "1 $ps_head" "$ps" 'git push' 'sidecar: a commit not on record is counted'
+(cd "$ps" && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE bash "$bundled_sidecar" fixrun record \
+    feature/x 20260101T000000Z "$(fgit -C "$ps" rev-parse HEAD)") >/dev/null 2>&1 || fatal "fixrun record failed in $ps"
+assert_push quiet "$ps" 'git push' 'sidecar: once fixrun record holds it: quiet'
+fgit -C "$ps" revert --no-edit HEAD >/dev/null || fatal "fixture revert failed in $ps"
+assert_push quiet "$ps" 'git push' 'sidecar: …nor is the revert of one the round blocked counted'
+push_commit "$ps" src/app.ts 'an edit after the fix round'
+: > "$sc_gh_dir/calls"
+assert_eq 0 "$(run_push "$hook_dir" "$ps" 'git push' GIT_TRACE="$sc_tmp/trace")" 'a traced push is allowed'
+assert_eq "1 $ps_head" "$(note_of)" 'sidecar: an edit beside the recorded fix is counted alone'
+[[ -s "$sc_tmp/trace" ]] || fatal "GIT_TRACE wrote nothing"
+assert_eq '' "$(cat "$sc_gh_dir/calls")$(grep -E 'fetch|ls-remote|remote-http|send-pack|ssh' "$sc_tmp/trace" || true)" \
+    'the note runs no gh and reaches no remote through git'
+
+# A treeless partial clone has no tree for the commits the count walks. The
+# hook must leave them missing rather than fetch them.
+fgit -C "$pg" config uploadpack.allowFilter true
+pt="$sc_tmp/push-treeless"
+fgit clone -q --filter=tree:0 --branch counts "file://$pg" "$pt" 2>/dev/null || fatal "treeless clone failed"
+write_flag "$pt" "$pg_head" counts
+missing() { GIT_NO_LAZY_FETCH=1 fgit -C "$pt" rev-list --objects --missing=print HEAD | grep -c '^?' || true; }
+pt_before="$(missing)"
+[[ "$pt_before" -gt 0 ]] || fatal "the treeless clone is missing nothing"
+assert_push quiet "$pt" 'git push' 'a treeless clone: allowed and quiet'
+assert_eq "$pt_before" "$(missing)" '…and nothing was fetched to answer'
+# A git that honors GIT_NO_LAZY_FETCH passes those rows on it alone.
+assert_eq 1 "$(grep -c '^    export .*GIT_ALLOW_PROTOCOL=none' "$script")" '…with every transport refused, for a git that ignores GIT_NO_LAZY_FETCH'
+
+# A failed read is quiet, and never changes the exit status.
+push_hooks="$bare_hook_dir"
+assert_push quiet "$ps" 'git push' 'no sidecar.sh beside the hook: allowed and quiet'
+push_hooks="$sc_tmp/broken-hooks"
+mkdir -p "$push_hooks" "$sc_tmp/bad-git" "$sc_tmp/bad-jq"
+cp "$script" "$push_hooks/block-dangerous-git.sh"
+printf 'echo noise; echo noise >&2; exit 3\n' > "$push_hooks/sidecar.sh"
+assert_push quiet "$ps" 'git push' 'a broken sidecar.sh: allowed and quiet'
+push_hooks=""
+printf '#!/bin/sh\necho noise; echo noise >&2; exit 3\n' > "$sc_tmp/bad-git/git"
+# A jq that reads the command and then cannot build the object.
+printf '#!/bin/sh\ncase "$*" in *additionalContext*) echo "{"; exit 5 ;; esac\nexec %s "$@"\n' "$(command -v jq)" > "$sc_tmp/bad-jq/jq"
+chmod +x "$sc_tmp/bad-git/git" "$sc_tmp/bad-jq/jq"
+for tool in git jq; do
+    assert_push quiet "$pg" 'git push' "a broken $tool: allowed and quiet" PATH="$sc_tmp/bad-$tool:$PATH"
+done
+
 unset GIT_CONFIG_NOSYSTEM GIT_CONFIG_GLOBAL SKILL_KIT_SIDECAR_ROOT SKILL_KIT_RESEARCH_ARCHIVE
 rm -rf "$sc_tmp"
 
