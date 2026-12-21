@@ -1953,6 +1953,14 @@ for pair in "research Phase 3:$p3" "compound overlap:$c_read" "execute past-solu
     contains "the ${pair%%:*} block calls solutions-dirs" "solutions-dirs" "${pair#*:}"
     lacks "the ${pair%%:*} block derives no path itself" "path solutions" "${pair#*:}"
 done
+# /shape's lesson search is prose, not a fenced loop: pin the one paragraph
+# (the line that opens with its bold lead), so a copy of the policy cannot sit
+# beside the verb. A lint on that line's strings, not a proof of how it reads.
+s_read="$(grep -m1 '^\*\*Explore the recorded lessons too' "$repo_root/shape/SKILL.md")"
+# shellcheck disable=SC2016  # literal pattern
+contains "shape's lesson-search paragraph asks solutions-dirs" 'bash "$SC" solutions-dirs' "$s_read"
+lacks "shape's lesson-search paragraph derives no path itself" "path solutions" "$s_read"
+lacks "shape's lesson-search paragraph reads no solutions.in_tree_path itself" 'config get solutions.in_tree_path' "$s_read"
 mkdir -p "$MIG/docs/solutions"
 printf 'needle again\n' > "$MIG/docs/solutions/planted2.md"
 out="$(cd "$MIG" && bash -c "$(with_sc "$c_read" | sed -e 's|^KW=.*|KW="needle"|')" 2>/dev/null)"; rc=$?
