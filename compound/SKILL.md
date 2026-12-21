@@ -46,7 +46,7 @@ Without this step, you've done traditional engineering with AI assistance. The f
 
 - When a feature's PR is ready and it taught a durable lesson — capture it onto the PR before merge (the happy path)
 - After shipping, when a lesson only became clear during or after the merge (the post-merge fallback)
-- When a lesson surfaced with no PR (planning, a prototype verdict, a research close) — the sidecar branch records it when the project has one
+- When a lesson surfaced with no PR (planning, a prototype verdict, a research close) — see **No PR — capture in the sidecar** above
 - After fixing a tricky bug where the root cause was non-obvious
 - After a QA cycle revealed issues that could have been caught earlier
 - After making an architectural decision with significant tradeoffs
