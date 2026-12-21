@@ -52,9 +52,13 @@ SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SKILL_DIR_P="$(cd "$SKILL_DIR" && pwd -P)"
 SC="$SKILL_DIR/references/sidecar.sh"
 
-STORE="$(bash "$SC" path exploratory-qa 2>/dev/null)" || deny "no sidecar resolves for this checkout, so there is no profile"
+# Without a profile the run cannot start, and the hook stays armed. Say so here:
+# adding the profile does not release the session, and every call off the allow
+# list is still refused.
+HELD="this session is held by /exploratory-qa until the conversation is cleared; do the setup elsewhere, then start a fresh session"
+STORE="$(bash "$SC" path exploratory-qa 2>/dev/null)" || deny "no sidecar resolves for this checkout, so there is no profile; $HELD"
 PROFILE="$STORE/profile.json"
-[ -f "$PROFILE" ] || deny "no profile at $PROFILE; a person writes it before the run"
+[ -f "$PROFILE" ] || deny "no profile at $PROFILE; a person writes it before the run; $HELD"
 jq -e '(.origins | type) == "array" and (.origins | length) > 0' "$PROFILE" >/dev/null 2>&1 \
     || deny "the profile at $PROFILE lists no origins"
 

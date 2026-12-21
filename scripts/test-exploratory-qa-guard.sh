@@ -16,7 +16,8 @@
 #
 # Sections:
 #   1. the frontmatter declares the guard on every tool, and fails closed
-#   2. with no profile, only reading is allowed
+#   2. with no profile, only reading is allowed, and the refusal says the
+#      session is held (#857)
 #   3. before preflight, navigation, seeding and queries are refused
 #   4. navigation after preflight: allowed origins only, by every spelling
 #   5. browser and other tools
@@ -90,6 +91,17 @@ verdict() {
     (cd "$P" && printf '%s' "$payload" | bash "$guard" >/dev/null 2>&1)
     printf '%s' "$?"
 }
+# held <dir> — whether the guard's refusal of Bash `true`, run from <dir>, says
+# the session is held and how to leave it: yes, no, or "exit N" if not refused.
+HELD="this session is held by /exploratory-qa until the conversation is cleared; do the setup elsewhere, then start a fresh session"
+held() {
+    local payload msg rc=0
+    payload="$(jq -nc --arg s "$SID" '{tool_name: "Bash", tool_input: {command: "true"}, session_id: $s}')"
+    msg="$(cd "$1" && printf '%s' "$payload" | bash "$guard" 2>&1 >/dev/null)" || rc=$?
+    if [ "$rc" -ne 2 ]; then printf 'exit %s' "$rc"
+    elif grep -qF -- "$HELD" <<<"$msg"; then printf yes
+    else printf no; fi
+}
 nav() { verdict mcp__plugin_playwright_playwright__browser_navigate "$(jq -nc --arg u "$1" '{url: $u}')"; }
 sh_() { verdict Bash "$(jq -nc --arg c "$1" '{command: $c}')"; }
 wr() { verdict Write "$(jq -nc --arg p "$1" '{file_path: $p, content: "x"}')"; }
@@ -146,7 +158,14 @@ check "eqa.sh preflight is refused with no profile" 2 "$(sh_ "bash $eqa prefligh
 check "navigation is refused with no profile" 2 "$(nav "$ORIGIN/")"
 r="$( (cd "$P" && printf 'not json' | bash "$guard" >/dev/null 2>&1); echo $?)"
 check "input that is not JSON is refused" 2 "$r"
+check "the no-profile refusal says the session is held" yes "$(held "$P")"
+mkdir -p "$tmp/bare"
+git init -q "$tmp/bare"
+(cd "$tmp/bare" && bash "$SC" path exploratory-qa >/dev/null 2>&1) && r=yes || r=no
+check "a checkout with no sidecar resolves no store" no "$r"
+check "the no-sidecar refusal says the session is held" yes "$(held "$tmp/bare")"
 write_profile '.'
+check "with a profile, an ordinary refusal does not say it" no "$(held "$P")"
 check "a call with no session id is refused" 2 "$(verdict Bash '{"command":"git status"}' "")"
 check "a session id with a slash is refused" 2 "$(verdict Bash '{"command":"git status"}' "../x")"
 
