@@ -89,6 +89,7 @@ init-pipeline/scripts/sidecar.sh  respond-to-review
 init-pipeline/scripts/sidecar.sh  walk-commits
 init-pipeline/scripts/sidecar.sh  visual-recap
 init-pipeline/scripts/sidecar.sh  setup-ralph-loop
+init-pipeline/scripts/sidecar.sh  shape
 docs/state-backend.md      compound
 tdd/tests.md               pre-merge
 tdd/tests.md               execute

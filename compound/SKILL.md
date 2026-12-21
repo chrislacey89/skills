@@ -32,7 +32,9 @@ The return leg is not decoration. Committing onto the branch moves the head past
 
 **Fallback — capture post-merge.** Some lessons only surface during or after the merge: integration surprises, QA findings, behavior seen once it ships. For those, run `/compound` after `/closeout` has merged. This is the fallback path, not the default.
 
-Either way, `/compound` never performs the merge or worktree teardown itself — that is `/closeout` — and never writes the review-currency stamp, which is `/pre-merge`'s alone. Capturing in-PR means committing onto the open PR branch and handing back for the review that covers it; it does not mean merging.
+**No PR — capture in the sidecar.** A lesson that surfaced with no PR (a prototype verdict, a research close) is written through Phase 5's sidecar branch, with `paths` as `[]` when nothing fits and Phase 4's one-line note on which mechanism came closest and what blocked it when that mechanism has no branch to ride; on the `in-tree` write target, or when Phase 5 falls back in-tree because no sidecar exists, it waits for a PR or the post-merge route.
+
+On every route, `/compound` never performs the merge or worktree teardown itself — that is `/closeout` — and never writes the review-currency stamp, which is `/pre-merge`'s alone. Capturing in-PR means committing onto the open PR branch and handing back for the review that covers it; it does not mean merging.
 
 Do not use it for trivial edits or for lessons that belong entirely in a higher-fidelity artifact like a test, linter rule, or code comment without any durable project-level learning. Whether in-PR or post-merge, the "When NOT to Use" guard below still applies — most PRs carry no durable lesson, and there is no standing per-PR `docs/solutions/` slot to fill.
 
@@ -44,6 +46,7 @@ Without this step, you've done traditional engineering with AI assistance. The f
 
 - When a feature's PR is ready and it taught a durable lesson — capture it onto the PR before merge (the happy path)
 - After shipping, when a lesson only became clear during or after the merge (the post-merge fallback)
+- When a lesson surfaced with no PR (planning, a prototype verdict, a research close) — see **No PR — capture in the sidecar** above
 - After fixing a tricky bug where the root cause was non-obvious
 - After a QA cycle revealed issues that could have been caught earlier
 - After making an architectural decision with significant tradeoffs
@@ -400,8 +403,8 @@ bash "$SC" config get solutions.in_tree_path   # docs/solutions | docs/adr | <pa
 
 - **`sidecar`** — take the sidecar branch below.
 - **`ask`** — in a HITL run, offer the choice for this entry as an `AskUserQuestion` with the sidecar first and marked recommended; in an AFK run, take the sidecar branch without asking and say so in the Phase 6 report (`write: ask → sidecar (AFK, no prompt)`).
-- **`in-tree`** — commit in the project on the in-PR path below, whatever `in_tree_path` is. When it is not `docs/solutions`, the entry goes under `in_tree_path` in the shape Phase 3 imitated and is still committed on the PR branch and handed to the `/pre-merge` re-run; how that re-run reads a delta outside `docs/solutions/` is `/pre-merge` Phase 4's rule, not restated here.
-- **`SIDECAR MISS`** (the resolver exits 1 and prints the `init` command) — if the repo has a committed `docs/solutions/`, it predates the sidecar: show the miss line as a notice and continue in-tree as below. Otherwise stop, print the `init` command exactly as the resolver gave it, and write nothing; creating a sidecar is a human act.
+- **`in-tree`** — commit in the project on the in-PR path below, whatever `in_tree_path` is, and only when the current branch has an open PR, or a work item records `pr_mode none` (Stamp only) on it, which the in-PR block below handles, or the run is on the post-merge route, whose commit lands on the base branch per **Post-merge (fallback)** below; otherwise nothing is committed or pushed, Phase 4's mechanism and Phase 1's glossary edit are not committed either, Phase 4's one-line note stands in, and the lesson waits for a PR or the post-merge route. When it is not `docs/solutions`, the entry goes under `in_tree_path` in the shape Phase 3 imitated and is still committed on the PR branch and handed to the `/pre-merge` re-run; how that re-run reads a delta outside `docs/solutions/` is `/pre-merge` Phase 4's rule, not restated here.
+- **`SIDECAR MISS`** (the resolver exits 1 and prints the `init` command) — if the repo has a committed `docs/solutions/`, it predates the sidecar: show the miss line as a notice and continue as the `in-tree` bullet above says. Otherwise stop, print the `init` command exactly as the resolver gave it, and write nothing; creating a sidecar is a human act.
 
 **Sidecar branch.** The entry is written into the sidecar and committed there. Writing the entry does not touch the project's tree, its `.git`, or the PR branch, so the entry alone does not move the head past the review stamp and the `/pre-merge` re-run below does not apply to it. Two content rules hold in this branch because a guest sidecar is a personal store outside the client's review: apply the same secret redaction as an in-tree entry, and copy no fenced block longer than 20 lines from the client's tree — describe the code and cite its path instead.
 
@@ -418,7 +421,7 @@ bash "$SC" require "$ENTRY" --from "/compound Phase 5" || exit 1
 bash "$SC" commit -- "$ENTRY" -m "compound: <slug>"
 ```
 
-`commit` never pushes. Phase 4's mechanism and Phase 1's glossary edit, if any, live in the project and go through the in-PR path on their own; the sidecar holds the lesson only. Then record the lesson on its work item, below, and go to Phase 6's sidecar block. `scripts/test-sidecar-resolution.sh` runs this block as written.
+`commit` never pushes. Phase 4's mechanism and Phase 1's glossary edit, if any, live in the project and go through the in-PR path on their own under the condition the `in-tree` bullet above states; the sidecar holds the lesson only. Then record the lesson on its work item, below, and go to Phase 6's sidecar block. `scripts/test-sidecar-resolution.sh` runs this block as written.
 
 **In-PR (the default):** commit the solution document onto the open PR branch and push, so the entry joins the PR. Committing does not review it — the hand-back below is what makes it reviewed and merged with the code that taught it. On a branch that records Stamp only (`pr_mode none` on its work item, from `/pre-merge`'s menu) there is no PR to join, and the branch may stay local: the block commits and does not push, and the hand-back below still applies. When the branch's PR mode cannot be read, the block stops before the commit, with the entry still staged, and pushes nothing:
 

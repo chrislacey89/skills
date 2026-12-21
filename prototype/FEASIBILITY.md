@@ -36,6 +36,8 @@ Before writing any spike code, write down — in one sentence each — the quest
 
 A spike whose verdicts both lead to "we'll figure it out" is not a feasibility question; it's a design exploration in disguise. Send it to LOGIC or UI instead.
 
+Before building a Shape B scratch route (step 2), also write down the observable that means "yes": what you must see on the route.
+
 ### 2. Pick the artifact shape
 
 Two shapes, picked by what kind of evidence is cheapest:
@@ -74,7 +76,7 @@ Whichever shape, hold the spike to these rules:
 
 ### 4. Run it and capture the verdict
 
-Run the spike. Read the output. Decide which verdict fired.
+Run the spike. Read the output. Decide which verdict fired; for Shape B, once the observable from step 1 is seen, write the verdict, and treat any further change to the route as a new spike (see *Spikes that grow features* under Anti-patterns).
 
 Capture the verdict somewhere durable **before** deleting the spike. Three lines is enough — the question, the verdict, and the date.
 
